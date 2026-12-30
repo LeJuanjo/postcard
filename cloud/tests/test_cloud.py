@@ -104,7 +104,7 @@ def test_left_over_post_waits_for_its_time_of_day(store, host, world):
 
 def test_log_does_not_repeat_itself(store):
     for _ in range(3):
-        store.log("Test mode: would post")
+        store.log("Posting is off")
     assert len(store.recent_log()) == 1
 
 
@@ -300,7 +300,7 @@ def test_only_one_publisher_runs(store):
 
 def test_every_route_needs_its_key(app, store):
     for method, path in [("get", "run"), ("get", "status"), ("post", "sync"), ("post", "upload"), ("post", "publish"),
-                         ("post", "resolve"), ("post", "feed"), ("post", "threads/link")]:
+                         ("post", "resolve"), ("post", "feed"), ("post", "threads/link"), ("post", "threads/token"), ("post", "instagram/token")]:
         for headers in ({}, {"authorization": "Bearer wrong"}, CRON if path != "run" else APP):
             assert getattr(requests, method)(f"{app}/api/{path}", headers=headers).status_code == 401, path
     assert requests.get(f"{app}/api/nothing", headers=APP).status_code == 404
@@ -433,13 +433,67 @@ def test_expiring_instagram_tokens_are_renewed_and_kept_sealed(store, monkeypatc
     from datetime import datetime, timedelta, timezone
     from organizer import server
     monkeypatch.setenv("IG_ACCESS_TOKEN", "IGfirst")
-    assert server.instagram_token(store) == "IGfirst"
+    assert server.instagram_login(store)["token"] == "IGfirst"
     kept = threads_mod.unseal("cron-secret", store.get_value("instagram").encode())
     kept["at"] = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat()
     store.set_value("instagram", threads_mod.seal("cron-secret", kept).decode())
-    assert server.instagram_token(store) == "IGnew" == server.instagram_token(store)
+    assert server.instagram_login(store)["token"] == "IGnew" == server.instagram_login(store)["token"]
     assert "IGnew" not in store.get_value("instagram")
     monkeypatch.setenv("IG_ACCESS_TOKEN", "IGother")  # the owner put in a new one
-    assert server.instagram_token(store) == "IGother"
+    assert server.instagram_login(store)["token"] == "IGother"
     monkeypatch.setenv("IG_ACCESS_TOKEN", "EAAtest")
-    assert server.instagram_token(store) == "EAAtest"
+    assert server.instagram_login(store)["token"] == "EAAtest"
+
+
+# ---- connecting with a pasted token --------------------------------------------------------
+
+def paste(app, name, token):
+    r = requests.post(f"{app}/api/{name}/token", headers=APP, json={"token": token})
+    return r.status_code, r.json().get("username") or r.json()["error"]
+
+
+def test_a_pasted_token_connects_without_vercel(app, store, world, monkeypatch):
+    for name in ("IG_ACCESS_TOKEN", "THREADS_APP_ID", "THREADS_APP_SECRET"):
+        monkeypatch.delenv(name)
+    ask = lambda: requests.get(f"{app}/api/status", headers=APP).json()
+    now = ask()
+    assert now["instagram"] == now["threads"] == {"connected": False, "missing": True} and now["threadsLogin"] is False
+    assert paste(app, "instagram", " EAAmine\nrest ") == (200, "demo.photography")
+    assert paste(app, "threads", "THmine") == (200, "demo.photography")
+    now = ask()
+    assert now["instagram"] == now["threads"] == {"connected": True, "username": "demo.photography"}
+    assert threads_mod.unseal("cron-secret", store.get_value("instagram").encode())["token"] == "EAAminerest"
+    assert threads_mod.load_token(store, "cron-secret")["user_id"] == "178"
+    kept = str(store.get_value("instagram")) + str(store.get_value("threads")) + str(now)
+    assert "mine" not in kept and store.sync([], 0)["docs"] == []
+    monkeypatch.setenv("IG_ACCESS_TOKEN", "EAAold")
+    from organizer import server
+    assert server.instagram_login(store)["token"] == "EAAminerest"
+
+
+@pytest.mark.parametrize("name,token,hint", [
+    ("instagram", "123456789012345", "an ID"), ("instagram", "0123456789abcdef" * 2, "app secret"), ("instagram", "THAAx1", "for Threads"),
+    ("threads", "IGAAx1", "for Instagram"), ("threads", "hello <b>", "look like a token"), ("instagram", "", "look like a token")])
+def test_the_wrong_text_gets_a_hint(app, store, name, token, hint):
+    code, said = paste(app, name, token)
+    assert code == 400 and hint in said and store.get_value(name) is None
+
+
+def test_a_token_that_cannot_post_is_not_kept(app, store, world):
+    world.logged_out = ["instagram", "threads"]
+    assert all("accept this token" in paste(app, *t)[1] for t in (("instagram", "EAAx1"), ("instagram", "IGAAx1"), ("threads", "THx11")))
+    world.logged_out, world.read_only = [], True
+    assert "instagram_content_publish" in paste(app, "instagram", "EAAx1")[1] and "threads_content_publish" in paste(app, "threads", "THx11")[1]
+    world.read_only, world.accounts = False, []
+    assert "no Instagram account" in paste(app, "instagram", "EAAx1")[1]
+    world.accounts = [{"id": "1"}, {"id": "2"}]
+    assert "2 Instagram accounts" in paste(app, "instagram", "EAAx1")[1]
+    assert store.get_value("instagram") is store.get_value("threads") is None
+
+
+def test_missing_parts_are_explained_in_plain_words(app, store, monkeypatch):
+    from organizer import server
+    monkeypatch.delenv("BLOB_READ_WRITE_TOKEN")
+    photos = requests.get(f"{app}/api/status", headers=APP).json()["photos"]
+    assert "no photo storage yet" in photos["error"]
+    assert not any(name in text for name in server.MISSING for text in server.MISSING.values())

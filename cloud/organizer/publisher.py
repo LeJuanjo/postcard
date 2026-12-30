@@ -5,7 +5,7 @@ Order of business on every run:
 2. Otherwise, on a posting day whose slot has passed and that is still empty: the fallback, a
    remix or a repost, taking turns.
 
-In test mode the same decisions are made and logged, but nothing is sent to Instagram.
+While posting is off the same decisions are made and logged, but nothing is sent to Instagram.
 """
 from __future__ import annotations
 
@@ -129,7 +129,7 @@ class Publisher:
     def publish(self, post: dict) -> dict:
         kind = post.get("origin") or "new"
         if not self.live:
-            self.log(f"Test mode: would post '{title(post)}' ({len(post['images'])} photo(s)) now.")
+            self.log(f"Posting is off, otherwise this post would go out now: '{title(post)}' ({len(post['images'])} photo(s)).")
             return {"action": "test", "post": post["id"]}
         self._ready()
         caption, alts = full_caption(post), [(post.get("alts") or {}).get(p) for p in post["photoIds"]]
@@ -243,7 +243,7 @@ class Publisher:
                 continue  # one of its photos went out some other way since
             stamp = {"status": "approved", "scheduledAt": self.now.strftime("%Y-%m-%dT%H:%M")}
             if not self.live:
-                self.log(f"Test mode: would post the remix '{title(post)}' ({len(post['images'])} photos) now.")
+                self.log(f"Posting is off, otherwise this remix would go out now: '{title(post)}' ({len(post['images'])} photos).")
                 return {"action": "test", "post": post["id"]}
             row = self.store.patch("post", post["id"], stamp, if_rev=post["_rev"], if_status="reserve")
             if row:
@@ -285,7 +285,7 @@ class Publisher:
                "reposts": {"min_age_days": rules["minAgeDays"], "max_per_photo": rules["maxPerPhoto"],
                            "min_days_between": rules["minDaysBetween"]}}
         if not self.live:
-            self.log("Test mode: would repost one of your best older posts now.")
+            self.log("Posting is off, otherwise one of your best older posts would go out again now.")
             return {"action": "test"}
         # Looking through the whole profile is slow and uses up storage requests, so after a
         # look that found nothing the next one waits two hours.

@@ -1,6 +1,6 @@
 /** Talks to the online half. */
 import { net } from 'electron'
-import type { CloudStatus } from '../shared/types'
+import type { Account, CloudStatus } from '../shared/types'
 import type { Change } from './store'
 
 export class CloudError extends Error { constructor(message: string, readonly status = 0) { super(message) } }
@@ -11,6 +11,10 @@ const DASHBOARD = 'That is the project’s page on Vercel. Use the project’s o
 const NOT_POSTCARD = 'Something else answered at that address, not Postcard’s online half. Use the project’s own address, which ends in .vercel.app.'
 
 const whole = (s: any): s is CloudStatus => !!s && typeof s.publishing === 'string' && [s.instagram, s.threads, s.photos].every((x) => typeof x?.connected === 'boolean') && Array.isArray(s.log)
+
+/** Online halves up to code 3 named the missing Vercel variable; that is only a step still to do. */
+const plain = (a: Account): Account => (a.error?.includes('is not set in the Vercel project') ? { connected: false, missing: true } : a)
+const OLDER = 'Your online half needs its update first. In the setup guide, open “Put the online half on Vercel”.'
 
 export class Cloud {
   constructor(private url: string, private key: string) {}
@@ -43,13 +47,17 @@ export class Cloud {
   async status(): Promise<CloudStatus> {
     const s = await this.call<CloudStatus>('GET', 'status')
     if (!whole(s)) throw new CloudError(NOT_POSTCARD, 404)
-    return s
+    return { ...s, instagram: plain(s.instagram), threads: plain(s.threads) }
   }
   sync(changes: Change[], since: number) { return this.call<{ docs: Change[]; rev: number }>('POST', 'sync', { changes, since }) }
   async upload(name: string, data: Uint8Array) { return (await this.call<{ url: string }>('POST', `upload?name=${encodeURIComponent(name)}`, data, 120)).url }
   publish(id: string) { return this.call<{ action: string; error?: string; permalink?: string }>('POST', 'publish', { id }, 300) }
   resolve(id: string, outcome: 'posted' | 'retry') { return this.call<object>('POST', 'resolve', { id, outcome }) }
   async feed() { return (await this.call<{ posts: FeedPost[] }>('POST', 'feed', {}, 120)).posts }
+  /** The token goes straight to the owner's own online half, and is not kept on this computer. */
+  async useToken(which: 'instagram' | 'threads', token: string) {
+    try { return (await this.call<{ username: string }>('POST', `${which}/token`, { token })).username } catch (e) { throw e instanceof CloudError && e.status === 404 ? new CloudError(OLDER, 404) : e }
+  }
   async threadsLink() { return (await this.call<{ url: string }>('POST', 'threads/link', {})).url }
 }
 

@@ -7,7 +7,7 @@ Threads. When nothing is planned for a posting day, it fills the day with a remi
 - `cloud/` is the online half on Vercel. It does the posting, also with the computers off, and keeps
   both computers in step.
 
-New installs start in **test mode**: everything is planned and prepared, nothing is posted.
+Posting is **off** in a new install: everything is planned and prepared, and nothing goes out until you turn it on in Settings.
 
 ## Install
 
@@ -34,12 +34,14 @@ and as a system notification, when:
 The app has its own guide that opens the first time, and afterwards under **Settings > Setup** (also in the Help menu). It shows every step, ticks
 off what really works, and has a prompt for an AI assistant that can do most of it: it writes the files of the
 online half to `Documents/Postcard/online half`, with two new keys in `keys.env`, which it deletes once the app is
-connected. Nobody needs access to this repository for that. Tokens are typed into Vercel, never into a chat.
+connected. Nobody needs access to this repository for that. The guide explains how to get an access token for Instagram and
+one for Threads from Meta. They are pasted in the app, checked, and kept encrypted by your own online half; never paste
+them into a chat. (`IG_ACCESS_TOKEN`, `THREADS_APP_ID` and `THREADS_APP_SECRET` in the Vercel project still work too.)
 
 ## Automatic captions (once on each computer)
 
-Settings > Automatic captions > **Copy the prompt for Claude**, then create a scheduled task in the
-Claude app with it, every day at 21:30. Claude reads `todo.json` in the captions folder and writes its
+Settings > Automatic captions > **Set up the nightly task** opens the Claude app with the request filled in; it makes a
+scheduled task for every day at 21:30. **Write captions now** does the same work at any moment. Claude reads `todo.json` in the captions folder and writes its
 answers there; the app picks them up. Text you typed yourself is never replaced.
 
 It also describes every photo for people who can't see it (alt text). That goes along to Instagram and

@@ -7,7 +7,9 @@
   POST /api/publish           {"id"}: publish an approved post right now
   POST /api/resolve           {"id", "outcome": "posted"|"retry"}: settle an unclear post
   POST /api/feed              older Instagram posts, for the library
-  POST /api/threads/link      a login address for connecting Threads
+  POST /api/instagram/token   {"token"}: check an Instagram access token and keep it, encrypted
+  POST /api/threads/token     {"token"}: the same for Threads
+  POST /api/threads/link      a login address for connecting Threads, when the project has a Threads app ID and secret
   GET  /api/threads/callback  where Threads sends you back after you approve
 
 Everything except the callback needs a key: CRON_SECRET for /api/run, APP_KEY for the rest.
@@ -37,7 +39,7 @@ from .store import Store, utc_iso
 CALLBACK_PATH = "/api/threads/callback"
 MAX_BODY = 4_400_000  # Vercel refuses larger requests
 RUN_SECONDS = 290
-CODE = 3  # raised whenever the app needs a newer online half; the app's own copy is CLOUD_CODE in desktop/shared/alerts.ts
+CODE = 4  # raised whenever the app needs a newer online half; the app's own copy is CLOUD_CODE in desktop/shared/alerts.ts
 
 
 class Refused(Exception):
@@ -46,10 +48,26 @@ class Refused(Exception):
         self.status = status
 
 
+class NotYet(Refused):
+    """Not connected yet: a step still to do, not something that broke."""
+
+    def __init__(self, name: str):
+        super().__init__(503, f"{name} is not connected yet.")
+
+
+# What the owner reads when a part of the online half is missing, in the words of the app's setup guide.
+KEYS = "The online half did not get its two keys. In the setup guide, do the step that hands them over again, then put it online again."
+MISSING = {
+    "APP_KEY": KEYS, "CRON_SECRET": KEYS,
+    "DATABASE_URL": "The online half has no database yet. Do the database step of the setup guide, then put it online again.",
+    "BLOB_READ_WRITE_TOKEN": "The online half has no photo storage yet. Do the two storage steps of the setup guide, then put it online again.",
+}
+
+
 def env(name: str) -> str:
     value = os.environ.get(name)
     if not value:
-        raise Refused(503, f"{name} is not set in the Vercel project.")
+        raise Refused(503, MISSING[name])
     return value
 
 
@@ -57,40 +75,82 @@ def database_url() -> str:
     return os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or env("DATABASE_URL")
 
 
-def instagram_token(store: Store) -> str:
-    """The token from the Vercel project. Tokens of the "Instagram login" kind end after 60 days, so
-    those are renewed every 30 and the newest is kept encrypted, until the owner puts in another one."""
-    given = env("IG_ACCESS_TOKEN").strip()
-    if not given.startswith("IG"):
-        return given
-    secret, source, now = env("CRON_SECRET"), hashlib.sha256(given.encode()).hexdigest(), datetime.now(timezone.utc)
+def instagram_login(store: Store) -> dict:
+    """The token pasted in the app, else the one in the Vercel project (IG_ACCESS_TOKEN). Tokens of the
+    "Instagram login" kind end after 60 days, so those are renewed every 30 and the newest is kept, encrypted."""
+    given, sealed = os.environ.get("IG_ACCESS_TOKEN", "").strip(), store.get_value("instagram")
+    secret, now = env("CRON_SECRET"), datetime.now(timezone.utc)
     try:
-        kept = threads_mod.unseal(secret, store.get_value("instagram").encode())
-    except Exception:  # nothing kept yet, or CRON_SECRET has changed
+        kept = threads_mod.unseal(secret, sealed.encode()) if sealed else {}
+    except Exception:  # CRON_SECRET has changed
         kept = {}
-    if kept.get("source") != source:
-        kept = {"source": source, "token": given, "at": now.isoformat()}
-    elif now - datetime.fromisoformat(kept["at"]) < threads_mod.REFRESH_AFTER:
-        return kept["token"]
-    else:
+    if kept.get("source") != "app":
+        if not given:
+            raise NotYet("Instagram")
+        source = hashlib.sha256(given.encode()).hexdigest()
+        if not given.startswith("IG"):
+            return {"token": given}
+        if kept.get("source") != source:
+            kept = {"source": source, "token": given, "at": now.isoformat()}
+            store.set_value("instagram", threads_mod.seal(secret, kept).decode("ascii"))
+    if kept["token"].startswith("IG") and now - datetime.fromisoformat(kept["at"]) >= threads_mod.REFRESH_AFTER:
         try:
             kept |= {"token": Instagram(kept["token"]).refresh_token()["access_token"], "at": now.isoformat()}
             store.log("Instagram token renewed for another 60 days.")
+            store.set_value("instagram", threads_mod.seal(secret, kept).decode("ascii"))
         except (InstagramError, requests.RequestException) as exc:
             store.log(f"WARNING: could not renew the Instagram token: {threads_mod.describe(exc)}")
-            return kept["token"]
-    store.set_value("instagram", threads_mod.seal(secret, kept).decode("ascii"))
-    return kept["token"]
+    return kept
+
+
+def only_account(ig: Instagram) -> str:
+    accounts = ig.find_accounts()
+    if not accounts:
+        raise RuntimeError("This token works, but no Instagram account belongs to it. Add your account to your business portfolio, "
+                           "then generate the token again and tick the account.")
+    if len(accounts) > 1:
+        raise RuntimeError(f"This token belongs to {len(accounts)} Instagram accounts. Generate it again and tick only the one to post to.")
+    return accounts[0]["id"]
 
 
 def instagram(store: Store) -> Instagram:
-    ig = Instagram(instagram_token(store), account=os.environ.get("IG_USER_ID") or None)
+    login = instagram_login(store)
+    ig = Instagram(login["token"], account=login.get("account") or os.environ.get("IG_USER_ID") or None)
     if not ig.account:
-        accounts = ig.find_accounts()
-        if len(accounts) != 1:
-            raise RuntimeError(f"Expected one Instagram account for this token, found {len(accounts)}; set IG_USER_ID")
-        ig.account = accounts[0]["id"]
+        ig.account = only_account(ig)
     return ig
+
+
+def pasted(body: bytes, name: str) -> str:
+    """The token someone pasted, or a hint when it is clearly one of the other texts on Meta's pages."""
+    token = re.sub(r"\s+", "", str(json.loads(body)["token"])).strip("\"'")
+    other = {"Instagram": ("TH",), "Threads": ("IG", "EA")}[name]
+    if token.isdigit():
+        raise Refused(400, "That is an ID, not the token. The token is a much longer text with letters and digits.")
+    if re.fullmatch(r"[0-9a-f]{32}", token):
+        raise Refused(400, "That is the app secret, not the token. Keep the secret to yourself, and copy the text that Meta shows after generating a token.")
+    if token.startswith(other):
+        raise Refused(400, f"That is a token for {'Threads' if name == 'Instagram' else 'Instagram'}. Paste it at that step instead.")
+    if not re.fullmatch(r"[A-Za-z0-9_.|-]{5,2000}", token):
+        raise Refused(400, "That doesn’t look like a token. Copy the whole text that Meta shows after generating it, and nothing else.")
+    return token
+
+
+def check_login(name: str, client, limit) -> str:
+    """Does the token work, and may it post? Returns the account's name."""
+    try:
+        username = client.me().get("username")
+        try:
+            limit()
+        except (InstagramError, threads_mod.ThreadsError) as exc:
+            if exc.code == 10 or 200 <= (exc.code or 0) < 300:
+                permission = "instagram_content_publish" if name == "Instagram" else "threads_content_publish"
+                raise Refused(400, f"This token can read your account, but may not post. Add the permission {permission} in your Meta app, then generate the token again.")
+    except (InstagramError, threads_mod.ThreadsError) as exc:
+        if exc.code == 190:
+            raise Refused(400, f"{name} doesn’t accept this token. Perhaps a part is missing, or it is an old one. Generate a new one and copy all of it.")
+        raise RuntimeError(f"{name} says: {exc}")
+    return username
 
 
 def blob() -> BlobHost:
@@ -167,10 +227,12 @@ def status(store: Store) -> dict:
     """What works right now. `temporary` marks trouble that usually passes by itself."""
     settings = load_settings(store)
     report = {"publishing": settings["publishing"], "log": store.recent_log(), "lastRun": store.get_value("last_run"),
-              "code": CODE,
+              "code": CODE, "threadsLogin": all(os.environ.get(f"THREADS_APP_{x}") for x in ("ID", "SECRET")),
               "instagram": {"connected": False}, "threads": {"connected": False}, "photos": {"connected": False}}
     try:
         report["instagram"] = {"connected": True, "username": instagram(store).me().get("username")}
+    except NotYet:
+        report["instagram"]["missing"] = True
     except (Refused, InstagramError, RuntimeError) as exc:
         report["instagram"].update(error=str(exc), temporary=bool(getattr(exc, "transient", False)))
     except requests.RequestException:
@@ -178,11 +240,13 @@ def status(store: Store) -> dict:
     if os.environ.get("BLOB_READ_WRITE_TOKEN"):
         report["photos"] = {"connected": True}
     else:
-        report["photos"]["error"] = "BLOB_READ_WRITE_TOKEN is not set in the Vercel project."
+        report["photos"]["error"] = MISSING["BLOB_READ_WRITE_TOKEN"]
     try:
         client = threads_mod.connect(store, env("CRON_SECRET"), log=store.log)
         if client:
             report["threads"] = {"connected": True, "username": client.me().get("username")}
+        else:
+            report["threads"]["missing"] = True
     except Refused as exc:
         report["threads"]["error"] = str(exc)
     except threads_mod.ThreadsError as exc:
@@ -286,9 +350,35 @@ class Handler(BaseHTTPRequestHandler):
     def route_post_feed(self, store, body, query):
         return {"posts": feed_for_import(instagram(store))}
 
+    def route_post_instagram_token(self, store, body, query):
+        token = pasted(body, "Instagram")
+        ig = Instagram(token)
+        try:
+            ig.account = ig.account or only_account(ig)
+        except InstagramError as exc:
+            if exc.code != 190:
+                raise
+            ig.account = "me"  # the check below says what is wrong
+        username = check_login("Instagram", ig, ig.publishing_limit)
+        login = {"source": "app", "token": token, "account": ig.account, "at": datetime.now(timezone.utc).isoformat()}
+        store.set_value("instagram", threads_mod.seal(env("CRON_SECRET"), login).decode("ascii"))
+        store.log(f"Instagram is connected as @{username}.")
+        return {"username": username}
+
+    def route_post_threads_token(self, store, body, query):
+        token = pasted(body, "Threads")
+        client = threads_mod.Threads(token, "me")
+        username = check_login("Threads", client, client.publishing_limit)
+        threads_mod.save_token(store, env("CRON_SECRET"), {"token": token, "user_id": str(client.me()["id"]), "username": username,
+                                                           "refreshed_at": datetime.now(timezone.utc).isoformat()})
+        store.log(f"Threads is connected as @{username}.")
+        return {"username": username}
+
     def route_post_threads_link(self, store, body, query):
-        env("THREADS_APP_SECRET")
-        return {"url": threads_mod.authorize_url(env("THREADS_APP_ID"), self._redirect_uri(),
+        app_id = os.environ.get("THREADS_APP_ID")
+        if not app_id or not os.environ.get("THREADS_APP_SECRET"):
+            raise Refused(409, "Paste a Threads token in the setup guide instead.")
+        return {"url": threads_mod.authorize_url(app_id, self._redirect_uri(),
                                                  threads_mod.make_state(env("CRON_SECRET")))}
 
     # ---- Threads login ---------------------------------------------------------------
@@ -304,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
             if not threads_mod.check_state(secret, (query.get("state") or [""])[0]):
                 return self._page(400, "This link has expired", "Start again from the app's settings.")
             code = (query.get("code") or [""])[0].removesuffix("#_")
-            token = threads_mod.exchange_code(env("THREADS_APP_ID"), env("THREADS_APP_SECRET"), self._redirect_uri(), code)
+            token = threads_mod.exchange_code(os.environ["THREADS_APP_ID"], os.environ["THREADS_APP_SECRET"], self._redirect_uri(), code)
             username = threads_mod.Threads(token["access_token"], token["user_id"]).me().get("username")
             vault = Store(database_url())
             try:

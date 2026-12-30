@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { alerts, countNights } from '../shared/alerts'
-import { applyAnswer, buildTodo, INSTRUCTIONS, parseAnswer, PROMPT, type Answer, undescribed } from '../shared/captions'
+import { applyAnswer, buildTodo, claudeLink, INSTRUCTIONS, parseAnswer, PROMPT, TASK_PROMPT, type Answer, undescribed } from '../shared/captions'
 import { altsOf, cleanFrame, closest, cleanHashtags, MAX_SLIDES, postRatio, pickRemix, postTitle, problems, remixText, REPOST_TAG, waitsForText, whyNotReusable } from '../shared/rules'
 import { aiPrompt, LINKS, steps } from '../shared/setup'
 import { countPerDay, isUpcoming, nextFreeSlot, wallClock } from '../shared/schedule'
@@ -37,6 +37,7 @@ export class Organizer {
   private workTimer: NodeJS.Timeout | null = null
   private pushTimer: NodeJS.Timeout | null = null
   private todoTimer: NodeJS.Timeout | null = null
+  private answerTimer: NodeJS.Timeout | null = null
   private here = new Set<string>()
   private ready = false
   private editedAt = new Map<string, number>()
@@ -514,6 +515,15 @@ export class Organizer {
     this.emit()
   }
 
+  /** Hands a pasted access token to the online half, which checks it and keeps it. */
+  async useToken({ which, token }: { which: 'instagram' | 'threads'; token: string }): Promise<string> {
+    if (!this.cloud) throw new Error('Connect the online half first.')
+    if (which !== 'instagram' && which !== 'threads') throw new Error('Not allowed.')
+    const username = await this.cloud.useToken(which, String(token))
+    await this.refreshStatus()
+    return username
+  }
+
   async linkThreads(): Promise<void> {
     if (!this.cloud) throw new Error('Connect the online half first.')
     const link = await this.cloud.threadsLink()
@@ -555,7 +565,7 @@ export class Organizer {
   copyAiPrompt(): void {
     this.prepareOnline()
     const state = this.state()
-    clipboard.writeText(aiPrompt({ platform: process.platform, online: this.onlineDir, captions: this.captionsDir, address: this.store.config.cloudUrl, steps: steps(state), autopilot: state.autopilot }))
+    clipboard.writeText(aiPrompt({ platform: process.platform, online: this.onlineDir, captions: this.captionsDir, steps: steps(state) }))
   }
 
   /** The key in use, or before connecting the one this app made. Only read when the owner asks to see it. */
@@ -569,6 +579,20 @@ export class Organizer {
   copyKey(): void { clipboard.writeText(this.showKey()) }
 
   copyPrompt(): void { clipboard.writeText(PROMPT(this.captionsDir)) }
+
+  /** Opens the Claude app with the request filled in; the owner presses Enter there. 'now' writes the waiting
+   *  captions, 'nightly' makes the scheduled task. */
+  async askClaude({ to }: { to: 'now' | 'nightly' }): Promise<'opened' | 'nothing' | 'missing'> {
+    if (to === 'now' && !this.writeTodo()) return 'nothing'
+    if (!app.getApplicationNameForProtocol('claude://')) return 'missing'
+    await shell.openExternal(claudeLink(to === 'now' ? PROMPT(this.captionsDir) : TASK_PROMPT(this.captionsDir), this.captionsDir))
+    // The answers are on their way: look for them more often than once a minute.
+    if (this.answerTimer) clearInterval(this.answerTimer)
+    const until = Date.now() + 45 * 60_000
+    this.answerTimer = setInterval(() => { this.readAnswers(); if (Date.now() > until) clearInterval(this.answerTimer!) }, 5000)
+    return 'opened'
+  }
+
   async openFolder({ which, id, folder: path_ }: { which: 'inbox' | 'captions' | 'online' | 'photo'; id?: string; folder?: string }): Promise<void> {
     if (which === 'photo') { const p = this.inbox.photos.find((x) => x.id === id); if (p) shell.showItemInFolder(p.path); return }
     const folder = which === 'inbox' ? this.store.config.inboxFolders.find((f) => f.path === path_)?.path : which === 'online' ? this.onlineDir : this.captionsDir
@@ -685,16 +709,19 @@ export class Organizer {
     return this.inbox.photos.filter((p) => !inPosts.has(p.id) && !p.seenAs && !this.store.photo(p.id)?.dismissed)
   }
 
-  private writeTodo(): void {
+  /** Returns whether there is anything to write. */
+  private writeTodo(): boolean {
     const file = path.join(this.captionsDir, 'todo.json')
     const todo = buildTodo({ posts: this.store.posts, photos: this.store.photos, inbox: this.unused(), settings: this.store.settings },
       { post: (id) => this.pictures.copyPath(id), inbox: (p) => this.pictures.thumbPath(p.id), has: (id) => this.here.has(id) }, '')
     this.pending = todo.posts.length + todo.untagged.length > 0
     if (!this.pending && this.store.config.wait) this.store.setConfig({ wait: null })
+    const some = this.pending || todo.unusedPhotos.length > 0
     const body = JSON.stringify({ ...todo, written: new Date().toISOString() }, null, 2)
     const strip = (s: string) => s.replace(/"written": "[^"]*"/, '')
-    try { if (strip(fs.readFileSync(file, 'utf8')) === strip(body)) return } catch { /* not there yet */ }
+    try { if (strip(fs.readFileSync(file, 'utf8')) === strip(body)) return some } catch { /* not there yet */ }
     writeSafely(file, body)
+    return some
   }
 
   readAnswers(): void {
@@ -871,7 +898,7 @@ export class Organizer {
     }
   }
 
-  stop(): void { this.inbox.stop(); this.writeTodo(); this.store.save() }
+  stop(): void { if (this.answerTimer) clearInterval(this.answerTimer); this.inbox.stop(); this.writeTodo(); this.store.save() }
 }
 
 function blank(over: Partial<Post>): Omit<Post, 'id' | 'updatedAt'> {

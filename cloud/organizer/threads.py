@@ -165,6 +165,10 @@ class Threads:
     def me(self) -> dict:
         return self._call("GET", "me", fields="id,username")
 
+    def publishing_limit(self) -> dict:
+        """Only answers when the token may post."""
+        return self._call("GET", f"{self.user_id}/threads_publishing_limit", fields="quota_usage")
+
     def search_location(self, place: str) -> list[dict]:
         fields = "id,name,city,country"
         try:

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { waitsForText } from '../shared/rules'
+import type { StepId } from '../shared/setup'
 import { wallClock } from '../shared/schedule'
 import type { Alert, AppState } from '../shared/types'
-import { attempt, call, forget, lookForUpdate, say, useAppState, useToasts } from './api'
+import { askClaude, attempt, call, forget, lookForUpdate, say, useAppState, useToasts } from './api'
 import { Builder } from './Builder'
 import { Calendar } from './Calendar'
 import { addFolder } from './Folders'
@@ -17,7 +18,7 @@ import { Dialog, Icon, label, useTopDialog } from './ui'
 import { Welcome } from './Welcome'
 
 export type View = 'setup' | 'calendar' | 'inbox' | 'grid' | 'library' | 'results' | 'settings'
-export interface Shared { state: AppState; now: string; here: Set<string>; open: (postId: string) => void; go: (view: View) => void; plan: (day: string | null) => void }
+export interface Shared { state: AppState; now: string; here: Set<string>; open: (postId: string) => void; go: (view: View) => void; guide: (step: StepId) => void; plan: (day: string | null) => void }
 
 export function App() {
   const state = useAppState()
@@ -27,23 +28,26 @@ export function App() {
   const [day, setDay] = useState<string | null>(null)
   const [folder, setFolder] = useState<string | null>(null)
   const [first, setFirst] = useState(false)
+  const [step, setStep] = useState<StepId | null>(null)
   const [help, setHelp] = useState(false)
   const [, setMinute] = useState(0)
   useEffect(() => { const t = setInterval(() => setMinute((m) => m + 1), 30_000); return () => clearInterval(t) }, [])
   const here = useMemo(() => new Set(state?.here), [state?.here])
-  const go = useCallback((v: View) => { setDay(null); setPostId(null); setFirst(false); setView(v) }, [])
+  const go = useCallback((v: View) => { setDay(null); setPostId(null); setFirst(false); setStep(null); setView(v) }, [])
+  const guide = useCallback((id: StepId) => { go('setup'); setStep(id) }, [go])
   const plan = useCallback((when: string | null) => { setDay(when); setPostId(null); setView('inbox') }, [])
   const ready = !!state?.welcomed
   useEffect(() => (ready ? window.organizer.onOpen((what) => {
     if (what === 'shortcuts') setHelp(true)
     else if (what === 'folder') { go('inbox'); void addFolder() }
     else if (what === 'new') plan(null)
+    else if (what === 'captions') void askClaude('now')
     else if (what === 'updates') { go('settings'); void lookForUpdate() }
     else go(what as View)
   }) : undefined), [ready, go, plan])
   if (!state?.ready) return <div className="loading" />
   const now = wallClock(state.settings.timezone)
-  const shared: Shared = { state, now, here, open: setPostId, go, plan }
+  const shared: Shared = { state, now, here, open: setPostId, go, guide, plan }
   if (!state.welcomed) return <><Welcome {...shared} go={(v) => { setFirst(true); setView(v) }} /><Toasts /></>
 
   const post = postId ? state.posts.find((p) => p.id === postId) : undefined
@@ -80,8 +84,8 @@ export function App() {
       <main>
         {trouble.length + wordless.length + state.alerts.length > 0 && !post && (
           <div className="trouble" role="alert">
-            {wordless.slice(0, 1).map((p) => <div key={p.id}><Icon name="moon" /><p><b>An approved post is only waiting for its caption.</b> It goes out after tonight’s captions, or as soon as you write one.</p><button onClick={() => setPostId(p.id)}>Open post</button></div>)}
-            {state.alerts.slice(0, 3).map((a) => <AlertLine key={a.id} alert={a} open={setPostId} go={go} />)}
+            {wordless.slice(0, 1).map((p) => <div key={p.id}><Icon name="moon" /><p><b>An approved post is only waiting for its caption.</b> It goes out after tonight’s captions, or as soon as it has one.</p><button onClick={() => void askClaude('now')}>Write captions now</button><button onClick={() => setPostId(p.id)}>Open post</button></div>)}
+            {state.alerts.slice(0, 3).map((a) => <AlertLine key={a.id} alert={a} open={setPostId} go={go} guide={guide} login={!!state.cloud?.threadsLogin} />)}
             {trouble.slice(0, 3).map((p) => (
               <div key={p.id}>
                 <Icon name="alert" />
@@ -98,7 +102,7 @@ export function App() {
           </div>
         )}
         {post ? <Builder key={post.id} {...shared} post={post} close={() => setPostId(null)} />
-          : view === 'setup' ? <Setup {...shared} first={first} />
+          : view === 'setup' ? <Setup key={step} {...shared} first={first} at={step} />
           : view === 'calendar' ? <Calendar {...shared} />
           : view === 'inbox' ? <Inbox {...shared} day={day} setDay={setDay} folder={folder} setFolder={setFolder} />
           : view === 'grid' ? <Grid {...shared} />
@@ -113,9 +117,10 @@ export function App() {
   )
 }
 
-function AlertLine({ alert: a, open, go }: { alert: Alert; open: (id: string) => void; go: (v: View) => void }) {
+function AlertLine({ alert: a, open, go, guide, login }: { alert: Alert; open: (id: string) => void; go: (v: View) => void; guide: Shared['guide']; login: boolean }) {
   const act = () => {
     if (a.action === 'post') open(a.post!)
+    else if (a.action === 'instagram' || (a.action === 'threads' && !login)) guide(a.action)
     else if (a.action === 'threads') void attempt(call('linkThreads'), 'Finish in your browser, then come back.')
     else if (a.action === 'update') void attempt(call('getUpdate'))
     else go(a.action === 'setup' ? 'setup' : 'settings')
@@ -146,7 +151,7 @@ function SyncLine({ state, go }: { state: AppState; go: (v: View) => void }) {
     : state.sync.state === 'error' ? ['bad', 'Not up to date', state.sync.error ?? '']
     : state.importing ? ['busy', 'Importing photos', `${state.importing.done} of ${state.importing.total}`]
     : state.uploading.length ? ['busy', 'Uploading photos', 'Keep the app open']
-    : live ? ['ok', 'Posting is on', state.sync.state === 'busy' ? 'Checking' : 'Everything is up to date'] : ['test', 'Test mode', 'Nothing is posted for real']
+    : live ? ['ok', 'Posting is on', state.sync.state === 'busy' ? 'Checking' : 'Everything is up to date'] : ['test', 'Posting is off', 'Nothing goes out until you turn it on']
   return <button className={`sync ${tone}`} onClick={() => go(state.connected || state.sync.state === 'error' ? 'settings' : 'setup')} title={detail}><i /><span><b>{title}</b><small>{detail}</small></span></button>
 }
 

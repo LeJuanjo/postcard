@@ -29,6 +29,8 @@ class World:
         self.feed, self.checks = [], []
         self.logged_out = []  # "instagram" and/or "threads"
         self.threads_refuses_alts = False
+        self.accounts = [{"id": "178", "username": "demo.photography"}]
+        self.read_only = False
 
 
 def patches(n: int, size=(800, 1000)) -> bytes:
@@ -105,11 +107,13 @@ def make_server(port=0):
                 return self.out(200, {"access_token": "IGnew", "expires_in": 5184000})
             parts = path.strip("/").split("/")[1:]
             if parts == ["me", "assigned_instagram_accounts"]:
-                return self.out(200, {"data": [{"id": "178", "username": "demo.photography"}]})
+                return self.out(200, {"data": world.accounts})
             if ("threads" if is_threads else "instagram") in world.logged_out and m == "GET":
                 return self.out(400, {"error": {"message": "Error validating access token", "code": 190}})
             if parts in (["178"], ["me"]):
                 return self.out(200, {"id": "178", "username": "demo.photography", "media_count": len(world.feed)})
+            if parts[-1].endswith("publishing_limit"):
+                return self.out(400, {"error": {"message": "Permission missing", "code": 10}}) if world.read_only else self.out(200, {"data": [{"quota_usage": 0}]})
             if m == "GET" and parts == ["178", "media"]:
                 return self.out(200, {"data": world.feed})
             if m == "POST" and parts[-1] in ("media", "threads"):

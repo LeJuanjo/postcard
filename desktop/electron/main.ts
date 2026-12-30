@@ -20,7 +20,7 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 const ACTIONS = ['createPost', 'addPhotos', 'savePost', 'hideAlert', 'getUpdate', 'checkUpdate', 'openReleases', 'approve', 'unapprove', 'deletePost', 'move', 'swapDates', 'postNow', 'resolve', 'skipDay', 'swapFiller', 'savePhoto', 'dismiss', 'dropFiles',
-  'saveSettings', 'addInbox', 'setInbox', 'removeInbox', 'results', 'setTheme', 'connect', 'disconnect', 'refreshStatus', 'linkThreads', 'setLaunchAtLogin', 'finishWelcome', 'copyPrompt', 'prepareOnline', 'copyAiPrompt', 'copyKey', 'showKey', 'copyText', 'openFolder', 'openLink', 'importFeed', 'importAutopilot', 'state'] as const
+  'saveSettings', 'addInbox', 'setInbox', 'removeInbox', 'results', 'setTheme', 'connect', 'disconnect', 'refreshStatus', 'linkThreads', 'useToken', 'askClaude', 'setLaunchAtLogin', 'finishWelcome', 'copyPrompt', 'prepareOnline', 'copyAiPrompt', 'copyKey', 'showKey', 'copyText', 'openFolder', 'openLink', 'importFeed', 'importAutopilot', 'state'] as const
 
 let window: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -63,7 +63,7 @@ function menus(): void {
   const line = { type: 'separator' as const }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ label: app.name, submenu: [{ role: 'about' as const }, updates, line, settings, line, { role: 'hide' as const }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, line, { role: 'quit' as const }] }] : []),
-    { label: 'File', submenu: [item('New Post', 'new', 'CmdOrCtrl+N'), item('Add Inbox Folder…', 'folder', 'CmdOrCtrl+O'), line, ...(mac ? [{ role: 'close' as const }] : [settings, line, { label: 'Quit', accelerator: 'Ctrl+Q', click: () => app.quit() }])] },
+    { label: 'File', submenu: [item('New Post', 'new', 'CmdOrCtrl+N'), item('Add Inbox Folder…', 'folder', 'CmdOrCtrl+O'), item('Write Captions Now', 'captions'), line, ...(mac ? [{ role: 'close' as const }] : [settings, line, { label: 'Quit', accelerator: 'Ctrl+Q', click: () => app.quit() }])] },
     { role: 'editMenu' }, { label: 'View', submenu: [...['Calendar', 'Inbox', 'Grid', 'Library', 'Results'].map((name, i) => item(name, name.toLowerCase(), `CmdOrCtrl+${i + 1}`)), line, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] }, { role: 'windowMenu' },
     { role: 'help', submenu: [item('Setup Guide', 'setup'), item('Keyboard Shortcuts', 'shortcuts', 'CmdOrCtrl+/'), ...(mac ? [] : [line, updates])] },
   ]))

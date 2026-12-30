@@ -273,13 +273,35 @@ test('nightly captions fill what is empty and suggest posts, never replacing typ
   await page.getByRole('button', { name: 'Back', exact: true }).click()
 })
 
+test('captions can be asked for at any moment', async () => {
+  await app.evaluate(({ app, shell }) => {
+    const g = globalThis as any
+    g.opened = []
+    app.getApplicationNameForProtocol = () => g.claude ?? ''
+    shell.openExternal = async (url: string) => { g.opened.push(url) }
+  })
+  await nav('Settings')
+  await page.getByRole('button', { name: 'Write captions now' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'isn’t on this computer yet' })).toBeVisible()
+  await app.evaluate(() => { (globalThis as any).claude = 'Claude' })
+  await page.getByRole('button', { name: 'Write captions now' }).click()
+  await expect(page.getByRole('status')).toContainText('Press Enter there')
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-settings.png') })
+  const [link] = await app.evaluate(() => (globalThis as any).opened as string[])
+  expect(new URL(link).searchParams.get('folder')).toBe(place.captions)
+  await page.getByRole('button', { name: /nightly task/i }).click()
+  await expect(page.getByRole('button', { name: 'Set it up with Claude' })).toBeInViewport()
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-captions.png') })
+  await nav('Calendar')
+})
+
 test('drag a draft onto a day', async () => {
   const day = page.locator('.day:not(.past)').last()
   await page.locator('.draft', { hasText: 'Two ridges' }).dragTo(day)
   await expect(day.locator('.entry.is-draft')).toContainText('Two ridges')
 })
 
-test('test mode posts nothing; live posts once to both places', async () => {
+test('nothing is posted while posting is off; live posts once to both places', async () => {
   await page.locator('.entry.is-approved').first().click()
   await page.getByRole('button', { name: 'Post now' }).click()
   await expect(page.getByRole('dialog')).toContainText('3 photos have no description yet')
@@ -289,7 +311,7 @@ test('test mode posts nothing; live posts once to both places', async () => {
     await page.getByLabel(`Description of photo ${n}`).fill(`Hills ${n}`)
   }
   await page.getByRole('button', { name: 'Post now' }).click()
-  await expect(page.getByText('Nothing was posted')).toBeVisible()
+  await expect(page.getByText('so nothing was posted')).toBeVisible()
   expect((await world()).published).toHaveLength(0)
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await nav('Settings')
@@ -394,10 +416,26 @@ test('a new owner connects the online half they were given, with no key to type'
     await expect(page.getByRole('button', { name: /Connect this app to it\s*\(done\)/ })).toBeVisible()
     expect(fs.existsSync(path.join(online, 'keys.env'))).toBe(false)
     await expect(page.getByRole('button', { name: /Connect Instagram\s*\(done\)/ })).toHaveCount(0)
-    await expect(page.locator('.steps')).toContainText('IG_ACCESS_TOKEN is not set')
     await expect(page.locator('.trouble')).toHaveCount(0) // a step to do, not a failure
+    await expect(page.locator('body')).not.toContainText(/autopilot|test mode|IG_ACCESS_TOKEN|THREADS_APP/i)
     await page.getByRole('button', { name: 'Copy key' }).click()
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/^[\w-]{43}$/)
+    // Instagram and Threads are connected right here, with a token from Meta's page.
+    const step = (name: RegExp) => page.getByRole('button', { name })
+    await step(/Connect Instagram/).first().click()
+    await page.getByLabel('Instagram token').fill('123456789012345')
+    await page.locator('.token').getByRole('button', { name: 'Connect Instagram' }).click()
+    await expect(page.locator('.token').getByRole('alert')).toContainText('That is an ID, not the token')
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-instagram.png') })
+    await page.getByLabel('Instagram token').fill('EAAnewowner')
+    await page.locator('.token').getByRole('button', { name: 'Connect Instagram' }).click()
+    await expect(step(/Connect Instagram\s*\(done\)/)).toContainText('@demo.photography')
+    await step(/Connect Threads/).first().click()
+    await page.getByLabel('Threads token').fill('THnewowner')
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-threads.png') })
+    await page.locator('.token').getByRole('button', { name: 'Connect Threads' }).click()
+    await expect(step(/Connect Threads\s*\(done\)/)).toContainText('@demo.photography')
+    expect(fs.readFileSync(path.join(fresh.data, 'config.json'), 'utf8')).not.toMatch(/newowner/)
     // 1.4.1 and before could keep the dashboard as the address: ask again, and still know the key.
     await app.close()
     const file = path.join(fresh.data, 'config.json')

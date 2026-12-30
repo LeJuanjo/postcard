@@ -379,6 +379,14 @@ kbd { font: inherit; font-weight: 600; }
 .copy p { color: var(--quiet); margin-bottom: 3px; }
 .copy > div { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
 .copy code { flex: 1; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
-.aside { padding: 12px 14px; border-radius: 8px; background: var(--night-soft); }
+.todo ul { margin-top: 6px; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.token { margin-top: 10px; max-width: 520px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+.wrong { color: var(--accent); }
+.stuck summary { cursor: default; color: var(--quiet); }
+.stuck[open] summary { margin-bottom: 10px; }
+.stuck dl { display: flex; flex-direction: column; gap: 10px; max-width: 62ch; }
+.stuck dt { font-weight: 600; }
+.stuck dd { margin: 2px 0 0; color: var(--quiet); }
+.stuck > :is(p, ol) { margin-bottom: 12px; }
 @media (max-width: 1080px) { .ai { flex-direction: column; align-items: flex-start; gap: 12px; } }
 @media (prefers-reduced-motion: reduce) { .step-head > .icon { transition: none; } }

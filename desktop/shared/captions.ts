@@ -102,7 +102,16 @@ export function applyAnswer(post: Post, answer: Answer): Partial<Post> {
   return patch
 }
 
-export const PROMPT = (folder: string) => `Every night at 21:30, open the file INSTRUCTIONS.md in the folder "${folder}" and do what it says, start to finish, without asking me anything.`
+export const PROMPT = (folder: string) => `Open the file INSTRUCTIONS.md in the folder "${folder}" and do what it says, start to finish, without asking me anything.`
+
+export const TASK_PROMPT = (folder: string) => `Create a scheduled task on this computer (a local one, not in the cloud), named "Postcard captions", every day at 21:30, in the folder "${folder}", with the permission mode "Accept edits" and exactly this instruction:
+
+${PROMPT(folder)}
+
+If there already is a task for these captions, update that one instead of making a second. When it is there, tell me to open it under Scheduled and press "Run now" once, answering its questions with "always allow", so that later nights run by themselves.`
+
+/** Opens a new session in the Claude app with the text filled in, not sent. */
+export const claudeLink = (prompt: string, folder: string) => `claude://code/new?q=${encodeURIComponent(prompt)}&folder=${encodeURIComponent(folder)}`
 
 export const INSTRUCTIONS = `# Captions for Postcard
 

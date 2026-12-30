@@ -30,7 +30,7 @@ export async function serveOnline(dir: string): Promise<ChildProcess> {
   const keys = Object.fromEntries(fs.readFileSync(path.join(dir, 'keys.env'), 'utf8').trim().split('\n').map((l) => l.split('=')))
   const db = 'import os,psycopg;c=psycopg.connect(os.environ["DATABASE_URL"],autocommit=True);c.execute("drop table if exists organizer_docs, organizer_leases, organizer_log, organizer_values");'
   const code = `${db}from http.server import ThreadingHTTPServer;from api.index import handler;s=ThreadingHTTPServer(("127.0.0.1",9300),handler);print("up",flush=True);s.serve_forever()`
-  const p = spawn('python3', ['-B', '-c', code], { cwd: dir, env: { ...process.env, ...keys, DATABASE_URL: PG, BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_store_x', ORGANIZER_BLOB_API: `${WORLD}/blob` }, stdio: ['ignore', 'pipe', 'inherit'] })
+  const p = spawn('python3', ['-B', '-c', code], { cwd: dir, env: { ...process.env, ...keys, DATABASE_URL: PG, BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_store_x', ORGANIZER_BLOB_API: `${WORLD}/blob`, ORGANIZER_GRAPH_HOST: WORLD, ORGANIZER_INSTAGRAM_HOST: WORLD, ORGANIZER_THREADS_HOST: WORLD }, stdio: ['ignore', 'pipe', 'inherit'] })
   await new Promise<void>((ok, no) => { p.stdout!.once('data', () => ok()); p.once('exit', () => no(new Error('the online half stopped'))) })
   return p
 }

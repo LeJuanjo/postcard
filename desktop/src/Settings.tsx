@@ -5,7 +5,7 @@ import { DAYS } from '../shared/schedule'
 import { steps } from '../shared/setup'
 import type { Settings as All, Theme } from '../shared/types'
 import type { Shared } from './App'
-import { attempt, call, lookForUpdate, say } from './api'
+import { askClaude, attempt, call, lookForUpdate, say } from './api'
 import { Folders } from './Folders'
 import { Dialog, Icon } from './ui'
 
@@ -13,7 +13,7 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const DAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const ZONES = Intl.supportedValuesOf('timeZone')
 
-export function Settings({ state, here, go }: Shared) {
+export function Settings({ state, here, go, guide }: Shared) {
   const { settings: s, cloud } = state
   const left = steps(state).filter((x) => !x.done && !x.optional).length
   const [golive, setGolive] = useState(false)
@@ -31,9 +31,9 @@ export function Settings({ state, here, go }: Shared) {
           <Folders state={state} />
         </Section>
 
-        <Section title="Posting" about={live ? 'Approved posts go out on Instagram and Threads.' : 'In test mode the app decides and prepares everything, but nothing is posted.'}>
-          <div className="row"><span><b>{live ? 'Posting is on' : 'Test mode'}</b></span>
-            {live ? <button onClick={() => void save({ publishing: 'test' })}>Back to test mode</button> : <button className="primary" disabled={!cloud?.instagram.connected} onClick={() => setGolive(true)}>Turn posting on</button>}</div>
+        <Section title="Posting" about={live ? 'Approved posts go out on Instagram and Threads.' : 'While this is off, Postcard plans and prepares everything as usual, so you can see what it would do. Nothing goes to Instagram or Threads until you turn it on.'}>
+          <div className="row"><span><b>{live ? 'Posting is on' : 'Posting is off'}</b></span>
+            {live ? <button onClick={() => void save({ publishing: 'test' })}>Turn posting off</button> : <button className="primary" disabled={!cloud?.instagram.connected} onClick={() => setGolive(true)}>Turn posting on</button>}</div>
           {!live && !cloud?.instagram.connected && <p className="quiet">Connect the online half and Instagram first. <button className="link" onClick={() => go('setup')}>Open the setup guide</button></p>}
           <div className="row"><span>Posting days</span>
             <div className="days">{DAYS.map((d, i) => { const on = s.slots.some((x) => x.day === d); return <button key={d} aria-pressed={on} className={on ? 'on' : ''} onClick={() => void save({ slots: on ? s.slots.filter((x) => x.day !== d) : [...s.slots, { day: d, time }].sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day)) })}>{DAY_NAMES[i]}</button> })}</div></div>
@@ -51,9 +51,9 @@ export function Settings({ state, here, go }: Shared) {
           <Amount label="Times a photo can return" value={s.fallback.maxPerPhoto} set={(maxPerPhoto) => void save({ fallback: { ...s.fallback, maxPerPhoto } })} />
         </Section>
 
-        <Section title="Automatic captions" about="Claude writes them every night on this computer, at no extra cost. Set it up once: copy the prompt, then create a scheduled task in the Claude app with it.">
+        <Section title="Automatic captions" about="The Claude app writes them every night on this computer, at no extra cost. You can also have them written right now.">
           <div className="row"><span>{state.captionsLastRun ? `Last captions arrived ${new Date(state.captionsLastRun).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'No captions have arrived yet'}</span>
-            <div className="group"><button onClick={() => void attempt(call('copyPrompt'), 'Prompt copied.')}>Copy the prompt for Claude</button><button onClick={() => void call('openFolder', { which: 'captions' })}>Open folder</button></div></div>
+            <div className="group"><button className="primary" onClick={() => void askClaude('now')}>Write captions now</button><button onClick={() => guide('captions')}>{state.captionsLastRun ? 'Nightly task' : 'Set up the nightly task'}</button><button onClick={() => void call('openFolder', { which: 'captions' })}>Open folder</button></div></div>
           <Text label="Language" value={s.captions.language} set={(language) => void save({ captions: { ...s.captions, language } })} />
           <Text label="Caption style" long value={s.captions.style} set={(style) => void save({ captions: { ...s.captions, style } })} />
           <Amount label="Hashtags" max={MAX_HASHTAGS} value={s.captions.hashtags} set={(hashtags) => void save({ captions: { ...s.captions, hashtags } })} />
@@ -65,7 +65,7 @@ export function Settings({ state, here, go }: Shared) {
           {s.hashtagSets.length === 0 ? <p className="quiet">Saved hashtags appear here. Save them from any post.</p> : s.hashtagSets.map((h) => <div className="row" key={h.name}><span><b>{h.name}</b><small>{h.tags.join(' ')}</small></span><button aria-label={`Delete ${h.name}`} onClick={() => void save({ hashtagSets: s.hashtagSets.filter((x) => x.name !== h.name) }).then(() => say(`“${h.name}” deleted.`, { undo: () => void save({ hashtagSets: s.hashtagSets }) }))}>Delete</button></div>)}
         </Section>
 
-        <Connection state={state} />
+        <Connection state={state} guide={guide} />
 
         <Section title="Import" about="Remixes need older photos. Importing only reads; nothing changes on Instagram.">
           {state.autopilot && <div className="row"><span><b>From the autopilot</b><small>Its photo library, and posts still in its queue as drafts</small></span><button disabled={!!state.importing} onClick={() => void doImport(call('importAutopilot', {}).then((r) => r ? `Imported ${r.photos} ${r.photos === 1 ? 'photo' : 'photos'}${r.drafts ? ` and ${r.drafts} ${r.drafts === 1 ? 'draft' : 'drafts'}` : ''}.` : undefined))}>Choose its folder</button></div>}
@@ -133,7 +133,7 @@ export function YourKey() {
   )
 }
 
-export function Connection({ state }: { state: Shared['state'] }) {
+export function Connection({ state, guide }: Pick<Shared, 'state' | 'guide'>) {
   const { cloud } = state
   const Line = ({ name, on, detail, children }: { name: string; on?: boolean; detail?: string; children?: ReactNode }) => <div className="row"><span className={on ? 'linked' : 'unlinked'}><Icon name={on ? 'check' : 'close'} size={15} /><b>{name}</b><small>{detail}</small></span>{children}</div>
   return (
@@ -144,8 +144,8 @@ export function Connection({ state }: { state: Shared['state'] }) {
         <>
           <Line name="Online half" on={state.sync.state !== 'error'} detail={state.sync.error ?? state.cloudUrl.replace('https://', '')}><button onClick={() => void attempt(call('disconnect'), 'Disconnected on this computer.')}>Disconnect</button></Line>
           <YourKey />
-          <Line name="Instagram" on={cloud?.instagram.connected} detail={cloud?.instagram.username ? `@${cloud.instagram.username}` : cloud?.instagram.error}><button onClick={() => void attempt(call('refreshStatus'), 'Checked.')}>Check again</button></Line>
-          <Line name="Threads" on={cloud?.threads.connected} detail={cloud?.threads.username ? `@${cloud.threads.username}` : cloud?.threads.error ?? 'Not connected'}><button onClick={() => void attempt(call('linkThreads'), 'Finish in your browser, then come back.')}>{cloud?.threads.connected ? 'Connect again' : 'Connect Threads'}</button></Line>
+          <Line name="Instagram" on={cloud?.instagram.connected} detail={cloud?.instagram.username ? `@${cloud.instagram.username}` : cloud?.instagram.error ?? 'Not connected yet'}>{!cloud?.instagram.connected && <button onClick={() => guide('instagram')}>Show me how</button>}<button onClick={() => void attempt(call('refreshStatus'), 'Checked.')}>Check again</button></Line>
+          <Line name="Threads" on={cloud?.threads.connected} detail={cloud?.threads.username ? `@${cloud.threads.username}` : cloud?.threads.error ?? 'Not connected yet'}><button onClick={() => cloud?.threadsLogin ? void attempt(call('linkThreads'), 'Finish in your browser, then come back.') : guide('threads')}>{cloud?.threads.connected ? 'Connect again' : 'Connect Threads'}</button></Line>
           <Line name="Photo storage" on={cloud?.photos.connected} detail={cloud?.photos.error} />
           <Switch label="Also post to Threads" on={state.settings.threads.enabled} set={(enabled) => void attempt(call('saveSettings', { threads: { ...state.settings.threads, enabled } }))} />
           <Text label="Threads topic" value={state.settings.threads.topicTag} set={(topicTag) => void attempt(call('saveSettings', { threads: { ...state.settings.threads, topicTag } }))} />

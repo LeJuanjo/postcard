@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { alerts, CLOUD_CODE, countNights, type Facts, nightComesFirst, nightOf } from '../shared/alerts'
-import { applyAnswer, buildTodo, parseAnswer } from '../shared/captions'
+import { NIGHT, alerts, CLOUD_CODE, countNights, type Facts, nightComesFirst, nightOf } from '../shared/alerts'
+import { claudeLink, PROMPT, TASK_PROMPT, applyAnswer, buildTodo, parseAnswer } from '../shared/captions'
 import { isNewer, offer } from '../shared/release'
 import { median, overview } from '../shared/results'
 import * as R from '../shared/rules'
@@ -146,6 +146,12 @@ describe('warnings', () => {
   const ids = (over: Partial<Facts> = {}) => alerts(facts(over)).map((a) => a.id)
   const minutes = (wait: Facts['wait'], from: string, n: number, pending = true) => { for (let i = 0, t = at(from).getTime(); i < n; i++) wait = countNights(wait, pending, new Date(t + i * 60_000)); return wait }
 
+  it('treats a step still to do as trouble only once posting is on', () => {
+    const never = cloud({ instagram: { connected: false, missing: true }, threads: { connected: false, missing: true } })
+    expect(ids({ cloud: never })).toEqual(['instagram', 'threads'])
+    expect(ids({ cloud: never, settings: { ...settings, publishing: 'test' } })).toEqual([])
+    expect(alerts(facts({ cloud: never })).map((a) => a.text).join()).not.toMatch(/undefined|says/)
+  })
   it('counts only nights this computer was on for', () => {
     expect([nightOf(at('2027-01-04T21:29')), nightOf(at('2027-01-04T21:30'))]).toEqual(['2027-01-03', '2027-01-04'])
     let w = minutes(null, '2027-01-04T18:00', 120)
@@ -262,12 +268,18 @@ describe('setup', () => {
     expect(done({ ...base, settings: { ...R.DEFAULT_SETTINGS, threads: { enabled: false, topicTag: '' } } })).toEqual(['threads'])
   })
   it('writes a prompt that fits the computer and never asks for secrets', () => {
-    const facts = { online: 'C:\\x y\\online half', captions: 'C:\\x y\\captions', address: '', steps: steps(base) }
-    const win = aiPrompt({ ...facts, platform: 'win32', autopilot: false })
+    const facts = { online: 'C:\\x y\\online half', captions: 'C:\\x y\\captions', steps: steps(base) }
+    const win = aiPrompt({ ...facts, platform: 'win32' })
     expect(win).toContain('npx.cmd vercel@latest deploy --prod')
-    expect(win).not.toMatch(/npx vercel|autopilot|undefined/)
+    expect(win).not.toMatch(/npx vercel|autopilot|undefined|test mode|IG_ACCESS_TOKEN|THREADS_APP/i)
     expect(win).toContain('Never ask me to paste a password')
-    expect(aiPrompt({ ...facts, platform: 'darwin', autopilot: true })).toContain('its cron job must be off')
+  })
+  it('opens Claude with the whole request, on any computer', () => {
+    const folder = 'C:\\Users\\Zoë & co\\captions'
+    const link = new URL(claudeLink(PROMPT(folder), folder))
+    expect(link.href).toMatch(/^claude:\/\/code\/new\?/)
+    expect([link.searchParams.get('q'), link.searchParams.get('folder')]).toEqual([PROMPT(folder), folder])
+    expect(TASK_PROMPT(folder)).toContain(`every day at ${NIGHT}`)
   })
   it('knows the same number as the online half', () => {
     const server = readFileSync(new URL('../../cloud/organizer/server.py', import.meta.url), 'utf8')

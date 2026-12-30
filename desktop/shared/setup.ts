@@ -8,6 +8,9 @@ export const LINKS = {
   vercel: 'https://vercel.com/signup',
   dashboard: 'https://vercel.com/dashboard',
   meta: 'https://developers.facebook.com/apps',
+  portfolio: 'https://business.facebook.com/settings',
+  instagram: 'https://www.instagram.com/accounts/manage_access/',
+  threads: 'https://www.threads.com/settings/account',
   claude: 'https://claude.ai/download',
 } as const
 
@@ -50,12 +53,11 @@ export function commands(platform: string, folder: string): { text: string; abou
 }
 export const redeploy = (platform: string) => `${npx(platform)} vercel@latest deploy --prod`
 
-export interface PromptFacts { platform: string; online: string; captions: string; address: string; steps: Step[]; autopilot: boolean }
+export interface PromptFacts { platform: string; online: string; captions: string; steps: Step[] }
 
 export function aiPrompt(f: PromptFacts): string {
   const v = `${npx(f.platform)} vercel@latest`
   const list = commands(f.platform, f.online)
-  const callback = `${f.address || 'https://<project address>'}/api/threads/callback`
   const system = f.platform === 'darwin' ? 'a Mac' : f.platform === 'win32' ? 'Windows (use npx.cmd, as below)' : 'Linux'
   return `Help me set up Postcard, a desktop app that plans my photos and posts them to Instagram and Threads. This computer is ${system}. Do as much as you can yourself, one step at a time, and tell me in plain words what you need from me. I may never have used a terminal.
 
@@ -85,26 +87,25 @@ Notes:
 - The app needs the project's main address, such as https://my-project.vercel.app. The longer address of one single deployment is locked by Vercel and does not work.
 - Check: opening <address>/api/status without a key must answer {"error": "The key is not right."}. Any other answer means something is still missing.
 Then tell me to open Postcard > Settings > Setup > Connect this app to it, and enter the address. The app fills in the key by itself.
-${f.autopilot ? `
-I used an older tool before this one, the "instagram-autopilot" project on Vercel. Leave that project alone. Instead of making a new storage, connect the Blob store it already uses, so earlier reposts are remembered, and use the same Instagram token and Threads app. Only one of the two may post, so its cron job must be off before I turn posting on.
-` : ''}
+
 2. Instagram
-My account must be a professional one (Creator or Business, free, in the Instagram app's settings). Guide me through this in my browser; I click, you explain:
-- ${LINKS.meta} > Create app, with the use case "Manage messaging & content on Instagram", connected to a business portfolio (free). The app can stay unpublished, because it only serves my own account.
-- Use cases > Customize > API setup with Unified login > Generate access tokens > Add account. I accept the invitation in Instagram: Settings > Website permissions > Apps and websites > Tester invites.
-- Generate token. It is shown once. I run this in my own terminal window, in the folder above, and paste the token there:
-  ${v} env add IG_ACCESS_TOKEN --environment production
-Then deploy again: ${v} deploy --prod
+What I need is one long text from Meta, an access token. I paste it into Postcard myself, never here. Guide me in my browser: I click, you explain.
+- My account must be a professional one (Creator or Business, free, in the Instagram app's settings) and public.
+- ${LINKS.meta} > Create app. Use cases: "Manage messaging & content on Instagram", and "Access the Threads API" if I use Threads. Connect a business portfolio or make one (free). The app can stay unpublished, because it only serves my own account.
+- ${LINKS.portfolio} > Accounts > Instagram accounts > Add: my account has to be in that same portfolio.
+- Back in the app: Use cases > Customize (Instagram) > API setup with Unified login. Under "Configure your app" create a new configuration and keep what it suggests; instagram_basic and instagram_content_publish must be in it.
+- Under "Generate access tokens": Add account, and add myself as Instagram Tester. I accept at instagram.com in a browser: Settings > Website permissions > Apps and websites > Tester invites.
+- Refresh the page, Generate token, choose my portfolio and account, copy the token. It is shown once.
+- I paste it in Postcard > Settings > Setup > Connect Instagram.
 
 3. Threads (optional)
-- In the same Meta app, add the use case "Access the Threads API" with the permissions threads_basic and threads_content_publish.
-- In its Settings, add this redirect address: ${callback}
-  If the page also wants addresses for uninstalling and deleting data, the same one will do.
-- Add my account as a Threads Tester (App roles). I accept it in Threads: Settings > Account > Website permissions.
-- I add THREADS_APP_ID and THREADS_APP_SECRET the same way as the token above (the Threads app ID and secret, not the ones of the Meta app). Deploy again, then I press Connect Threads in the app.
+- In the same Meta app: Use cases > Customize (Access the Threads API). Add the permission threads_content_publish next to threads_basic.
+- Settings of that use case, at the bottom, "User Token Generator" > Add or Remove Threads Testers > Add People > Threads Tester, my username. I accept at threads.com: Settings > Account > Website permissions > Invites.
+- Back at the User Token Generator: Generate Access Token, sign in, copy it.
+- I paste it in Postcard > Settings > Setup > Connect Threads. No redirect address, app ID or app secret is needed.
 
 4. Posting schedule
-Nothing to create: vercel.json already asks Vercel to look for posts every 30 minutes, which the free plan allows. Check that it is there with \`${v} schedules list\`. \`${v} schedules invoke publish\` does one check right away; in test mode nothing is posted. The app then shows the last check.
+Nothing to create: vercel.json already asks Vercel to look for posts every 30 minutes, which the free plan allows. Check that it is there with \`${v} schedules list\`. \`${v} schedules invoke publish\` does one check right away; while posting is off in the app, nothing is posted. The app then shows the last check.
 
 5. Nightly captions
 Make a scheduled task that runs on this computer (a local one, not in the cloud), every day at ${NIGHT}, in the folder ${f.captions}, with exactly this instruction:
@@ -113,6 +114,6 @@ In the Claude desktop app you can create it for me if we are in a local session.
 Any other assistant that can run every night and read and write files here works too.
 
 6. Finish
-Tell me to look at Settings > Setup in the app: every step should have a check mark. Suggest a few days in test mode, in which nothing is posted. I turn posting on myself.
+Tell me to look at Settings > Setup in the app: every step should have a check mark. Posting is still off then: the app plans and prepares everything, but nothing goes out. Suggest watching it like that for a few days. I turn posting on myself.
 `
 }

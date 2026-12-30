@@ -5,7 +5,7 @@ import { cleanHashtags, fullCaption, MAX_CAPTION, MAX_HASHTAGS, MAX_SLIDES, MAX_
 import { countPerDay, instant, nextFreeSlot, sayDay, sayWhen, slotsOn } from '../shared/schedule'
 import type { Frame, Post, Shape, TextField } from '../shared/types'
 import type { Shared } from './App'
-import { attempt, call, say } from './api'
+import { askClaude, attempt, call, say } from './api'
 import { waitingPhotos } from './Inbox'
 import { Dialog, Icon, StatusTag, Thumb } from './ui'
 
@@ -139,7 +139,7 @@ export function Builder({ state, now, here, post, close }: Shared & { post: Post
   const now_ = (confirmed: boolean) => run('now', async () => {
     const r = await call('postNow', { id: post.id, confirmed }).finally(() => setAsk(null))
     if (r.ask) { setAsk(r.ask); return }
-    say(r.test ? 'Test mode: this post is complete and would go out now. Nothing was posted.' : 'Posted to Instagram.')
+    say(r.test ? 'This post is ready, but posting is off, so nothing was posted. You can turn it on in Settings.' : 'Posted to Instagram.')
   })
   const remove = () => run('delete', async () => { pending.current = {}; await call('deletePost', { id: post.id }); say('Post deleted. Its photos are back in the inbox.'); close() })
 
@@ -150,6 +150,7 @@ export function Builder({ state, now, here, post, close }: Shared & { post: Post
         <h1>{locked ? 'Post' : post.status === 'reserve' ? 'Remix kept ready' : post.origin === 'remix' ? 'Remix' : 'Post'}</h1>
         <StatusTag post={live} />
         <span className="spacer" />
+        {!locked && (waitsForText(live) || bare.length > 0) && <button onClick={() => void attempt(flush().then(() => askClaude('now')))}>Write captions now</button>}
         {post.permalink && <button onClick={() => void call('openLink', { url: post.permalink! })}><Icon name="link" size={16} />Instagram</button>}
         {post.threads?.permalink && <button onClick={() => void call('openLink', { url: post.threads!.permalink! })}><Icon name="link" size={16} />Threads</button>}
         {!locked && post.status !== 'reserve' && <button onClick={() => setSure(true)}>Delete</button>}

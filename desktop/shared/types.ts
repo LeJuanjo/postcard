@@ -97,11 +97,16 @@ export interface ResultPost { id: string; date: string; permalink: string | null
 export interface Results { at: string; posts: ResultPost[] }
 export type Theme = 'system' | 'light' | 'dark'
 
+/** `missing`: never connected, a step still to do. `temporary`: trouble that usually passes by itself. */
+export interface Account { connected: boolean; username?: string; error?: string; missing?: boolean; temporary?: boolean }
+
 export interface CloudStatus {
+  /** 'test' is what the app calls "Posting is off". */
   publishing: 'test' | 'live'
-  /** `temporary` marks trouble that usually passes by itself. */
-  instagram: { connected: boolean; username?: string; error?: string; temporary?: boolean }
-  threads: { connected: boolean; username?: string; error?: string; temporary?: boolean }
+  instagram: Account
+  threads: Account
+  /** This online half also has a Threads app ID and secret, so signing in through the browser works too. */
+  threadsLogin?: boolean
   photos: { connected: boolean; error?: string }
   /** When the online half last looked for posts to publish. */
   lastRun?: string | null
@@ -120,7 +125,7 @@ export interface Alert {
   /** Also worth a system notification. */
   serious?: boolean
   canHide?: boolean
-  action: 'settings' | 'setup' | 'threads' | 'post' | 'update'
+  action: 'settings' | 'setup' | 'instagram' | 'threads' | 'post' | 'update'
   label: string
   post?: string
 }

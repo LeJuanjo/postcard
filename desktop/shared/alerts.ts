@@ -7,7 +7,7 @@ import type { Alert, CloudStatus, Post, Settings, Update, Wait } from './types'
 /** When the nightly task runs, on this computer's own clock. */
 export const NIGHT = '21:30'
 /** The oldest online half this app works well with; CODE in cloud/organizer/server.py. */
-export const CLOUD_CODE = 3
+export const CLOUD_CODE = 4
 const MISSED_NIGHTS = 2
 /** Minutes this computer must be on after 21:30 before a night without captions counts. */
 const PATIENCE = 60
@@ -65,10 +65,11 @@ export function alerts(f: Facts): Alert[] {
     out.push({ id: 'online', serious: true, title: 'The online half is not answering properly.', text: `${f.refused.error} ${live ? 'Posts may not go out until this is solved.' : ''}`.trim(), action: 'settings', label: 'Open settings' })
   if (f.connected && cloud) {
     // Something not filled in yet is a step of the setup, not a loss.
-    const lost = (s: { error?: string; temporary?: boolean }) => !!s.error && !s.temporary && (live || !s.error.includes('is not set in the Vercel project'))
-    if (lost(cloud.instagram)) out.push({ id: 'instagram', serious: true, title: 'Instagram is no longer connected.', text: `Nothing can be posted until it has a new access token. Instagram says: ${cloud.instagram.error}`, action: 'settings', label: 'Open settings' })
-    if (settings.threads.enabled && lost(cloud.threads)) out.push({ id: 'threads', serious: true, title: 'Threads is no longer connected.', text: `Posts only go to Instagram until you connect it again. Threads says: ${cloud.threads.error}`, action: 'threads', label: 'Connect Threads' })
-    if (lost(cloud.photos)) out.push({ id: 'photos', serious: true, title: 'The photo storage is not connected.', text: cloud.photos.error!, action: 'settings', label: 'Open settings' })
+    const lost = (s: { connected: boolean; error?: string; temporary?: boolean; missing?: boolean }) => (s.missing ? live : !!s.error && !s.temporary)
+    const says = (name: string, s: { error?: string }) => (s.error ? ` ${name} says: ${s.error}` : '')
+    if (lost(cloud.instagram)) out.push({ id: 'instagram', serious: true, title: 'Instagram is no longer connected.', text: `Nothing can be posted until you connect it again, which takes a new token.${says('Instagram', cloud.instagram)}`, action: 'instagram', label: 'Show me how' })
+    if (settings.threads.enabled && lost(cloud.threads)) out.push({ id: 'threads', serious: true, title: 'Threads is no longer connected.', text: `Posts only go to Instagram until you connect it again.${says('Threads', cloud.threads)}`, action: 'threads', label: 'Connect Threads' })
+    if (live && cloud.photos.error) out.push({ id: 'photos', serious: true, title: 'The photo storage is not connected.', text: cloud.photos.error!, action: 'settings', label: 'Open settings' })
     if ((cloud.code ?? 0) < CLOUD_CODE) out.push({ id: `code-${CLOUD_CODE}`, canHide: true, title: 'The online half is older than this app.', text: 'Everything keeps working, but the newest improvements need its update too.', action: 'setup', label: 'Update it' })
     if (live && cloud.lastRun && f.at.getTime() - Date.parse(cloud.lastRun) > SILENT_HOURS * 3600_000)
       out.push({ id: 'schedule', serious: true, title: 'The posting schedule has stopped.', text: 'The online half has not checked for posts in more than a day. Look at your project on Vercel, or press Post now on a post.', action: 'settings', label: 'Open settings' })

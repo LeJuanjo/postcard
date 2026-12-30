@@ -32,6 +32,8 @@ interface Actions {
   disconnect: [void, void]
   refreshStatus: [void, void]
   linkThreads: [void, void]
+  useToken: [{ which: 'instagram' | 'threads'; token: string }, string]
+  askClaude: [{ to: 'now' | 'nightly' }, 'opened' | 'nothing' | 'missing']
   setLaunchAtLogin: [{ on: boolean }, void]
   finishWelcome: [void, void]
   copyPrompt: [void, void]
@@ -80,6 +82,14 @@ export const forget = (id: number) => publish(toasts.filter((t) => t.id !== id))
 
 export async function lookForUpdate(): Promise<void> {
   try { const version = await call('checkUpdate'); say(version ? `Version ${version} is ready.` : 'This is the newest version.') } catch (e) { say((e as Error).message, { bad: true }) }
+}
+
+/** Claude writes the captions; this opens it with the request ready. */
+export async function askClaude(to: 'now' | 'nightly'): Promise<void> {
+  const r = await attempt(call('askClaude', { to }))
+  if (r === 'nothing') say('Everything has its caption already.')
+  else if (r === 'missing') say('The Claude app writes the captions, and it isn’t on this computer yet. Get it from claude.ai/download, sign in, and try again.', { bad: true })
+  else if (r) say(to === 'now' ? 'Claude is open with the request filled in. Press Enter there, and the captions show up here by themselves.' : 'Claude is open with the request filled in. Press Enter there, and it makes the nightly task.')
 }
 
 /** Run an action; show what went wrong instead of failing quietly. */
