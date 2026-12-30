@@ -1,0 +1,9 @@
+.env*
+.vercel
+__pycache__/
+.pytest_cache/
+node_modules/
+desktop/out/
+desktop/dist/
+desktop/test-results/
+desktop/dist-old/

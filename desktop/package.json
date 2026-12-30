@@ -1,0 +1,108 @@
+{
+  "name": "postcard",
+  "productName": "Postcard",
+  "version": "1.4.0",
+  "description": "Organize photos and post them to Instagram and Threads",
+  "author": "Lejuanjo",
+  "private": true,
+  "type": "module",
+  "main": "out/main.cjs",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && node build.mjs",
+    "start": "npm run build && electron .",
+    "test": "vitest run",
+    "e2e": "playwright test --trace off",
+    "dist": "npm run build && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "build": {
+    "appId": "photography.lejuanjo.organizer",
+    "productName": "Postcard",
+    "copyright": "Lejuanjo",
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../cloud",
+        "to": "online",
+        "filter": [
+          "api/*.py",
+          "organizer/*.py",
+          "requirements.txt",
+          "pyproject.toml",
+          "vercel.json",
+          ".vercelignore"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "electronLanguages": [
+      "en",
+      "en-US",
+      "en-GB",
+      "en_GB"
+    ],
+    "mac": {
+      "category": "public.app-category.photography",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Postcard-${version}-mac-${arch}.${ext}",
+      "icon": "build/icon.png"
+    },
+    "dmg": {
+      "title": "Postcard"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Postcard-${version}-windows.${ext}",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png"
+    }
+  }
+}

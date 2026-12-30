@@ -1,0 +1,6 @@
+requests
+tzdata
+cryptography
+psycopg[binary]
+pytest
+pillow

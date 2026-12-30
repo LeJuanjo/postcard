@@ -1,0 +1,12 @@
+[project]
+name = "instagram-organizer-cloud"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = ["requests", "tzdata", "cryptography", "psycopg[binary]"]
+
+[tool.vercel]
+entrypoint = "api.index:handler"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

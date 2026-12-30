@@ -1,0 +1,77 @@
+name: Postcard
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['*.md']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ['5433:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - run: pip install -r cloud/requirements-dev.txt pillow
+      - run: python -m pytest -q
+        working-directory: cloud
+      - run: npm ci && npm test && npm run build
+        working-directory: desktop
+      - run: xvfb-run -a npm run e2e
+        working-directory: desktop
+  installers:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { working-directory: desktop, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - run: npm ci && pip install pillow
+      - run: npm run dist
+      - name: Open the finished app and use it
+        env: { APP_ONLY: '1' }
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then export ORGANIZER_APP="$PWD/dist/mac-arm64/Postcard.app/Contents/MacOS/Postcard"; codesign --verify --deep --strict "$PWD/dist/mac-arm64/Postcard.app"
+          else export ORGANIZER_APP="$PWD/dist/win-unpacked/Postcard.exe"; fi
+          npm run e2e -- --grep "first start|leaves the originals|offline"
+      - name: Update an older version to this one
+        run: node tests/real-update.mjs
+      - if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with: { name: Mac with Apple chip, path: desktop/dist/*-arm64.dmg, if-no-files-found: error }
+      - if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with: { name: Mac with Intel chip, path: desktop/dist/*-x64.dmg, if-no-files-found: error }
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with: { name: Windows, path: desktop/dist/*.exe, if-no-files-found: error }
+  # A new version number in desktop/package.json becomes a release, which is what the apps update to.
+  release:
+    needs: [test, installers]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: installers, merge-multiple: true }
+      - run: |
+          version=$(node -p "require('./desktop/package.json').version")
+          if gh api "repos/$GH_REPO/releases/tags/v$version" --silent 2>/dev/null; then echo "Version $version is already out."; exit 0; fi
+          { head -n 1 desktop/NEWS.txt; printf '%s\n' "" "**Mac with an Apple chip (M1 or later):** the file ending in mac-arm64.dmg" "" "**Older Mac with Intel:** mac-x64.dmg" "" "**Windows:** windows.exe" "" "Already have Postcard 1.4 or later? Open Settings > Updates in the app instead."; } > notes.md
+          gh release create "v$version" installers/* --latest --title "Postcard $version" --target "$GITHUB_SHA" --notes-file notes.md

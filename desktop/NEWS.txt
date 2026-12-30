@@ -1,0 +1,1 @@
+Postcard now updates itself: it tells you when a new version is ready and installs it with one click.
