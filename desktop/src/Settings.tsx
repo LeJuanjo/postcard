@@ -114,7 +114,7 @@ export function ConnectForm({ state }: { state: Shared['state'] }) {
   return (
     <form className="connect" onSubmit={(e) => { e.preventDefault(); void connect() }}>
       <label className="field"><span className="field-top"><b>Address</b></span><input value={url} placeholder="your-project.vercel.app" onChange={(e) => setUrl(e.target.value)} /></label>
-      <label className="field"><span className="field-top"><b>Key</b></span><input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></label>
+      <label className="field"><span className="field-top"><b>Key</b></span><input type="password" autoComplete="off" value={key} placeholder={state.hasKey ? 'Leave empty: this computer already has it' : ''} onChange={(e) => setKey(e.target.value)} /></label>
       <button className="primary" disabled={busy || !url.trim()}>{busy ? 'Connecting' : 'Connect'}</button>
     </form>
   )

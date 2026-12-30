@@ -56,6 +56,7 @@ test('the setup guide hands over the online half and a prompt, offline', async (
   const own = keys.match(/APP_KEY=(.*)/)![1]
   await page.getByRole('button', { name: /Connect this app/ }).click()
   await expect(page.getByLabel('Your key')).toHaveText(/^•+$/)
+  await expect(page.getByLabel('Key', { exact: true })).toHaveAttribute('placeholder', /already has it/)
   await page.getByRole('button', { name: 'Show key' }).click()
   await expect(page.getByLabel('Your key')).toHaveText(own)
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
