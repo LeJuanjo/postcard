@@ -120,16 +120,30 @@ export function ConnectForm({ state }: { state: Shared['state'] }) {
   )
 }
 
+/** The key of the online half: hidden until asked for, never part of the app's state. */
+export function YourKey() {
+  const [key, setKey] = useState('')
+  return (
+    <div className="copy">
+      <p>Your key. It is the password between Postcard and your online half, so keep it private. On this computer it is filled in for you; another computer asks for it.</p>
+      <div><code aria-label="Your key">{key || '••••••••••••••••'}</code>
+        <button onClick={() => key ? setKey('') : void attempt(call('showKey').then(setKey))}>{key ? 'Hide key' : 'Show key'}</button>
+        <button onClick={() => void attempt(call('copyKey'), 'Key copied.')}>Copy key</button></div>
+    </div>
+  )
+}
+
 export function Connection({ state }: { state: Shared['state'] }) {
   const { cloud } = state
   const Line = ({ name, on, detail, children }: { name: string; on?: boolean; detail?: string; children?: ReactNode }) => <div className="row"><span className={on ? 'linked' : 'unlinked'}><Icon name={on ? 'check' : 'close'} size={15} /><b>{name}</b><small>{detail}</small></span>{children}</div>
   return (
     <Section title="Online half" about="It posts while your computers are off and keeps both in step. Use the same address and key on each computer.">
       {!state.connected ? (
-        <ConnectForm state={state} />
+        <><ConnectForm state={state} />{state.hasKey && <YourKey />}</>
       ) : (
         <>
-          <Line name="Online half" on={state.sync.state !== 'error'} detail={state.sync.error ?? state.cloudUrl.replace('https://', '')}><div className="group"><button onClick={() => void attempt(call('copyKey'), 'Key copied. Paste it on your other computer.')}>Copy key</button><button onClick={() => void attempt(call('disconnect'), 'Disconnected on this computer.')}>Disconnect</button></div></Line>
+          <Line name="Online half" on={state.sync.state !== 'error'} detail={state.sync.error ?? state.cloudUrl.replace('https://', '')}><button onClick={() => void attempt(call('disconnect'), 'Disconnected on this computer.')}>Disconnect</button></Line>
+          <YourKey />
           <Line name="Instagram" on={cloud?.instagram.connected} detail={cloud?.instagram.username ? `@${cloud.instagram.username}` : cloud?.instagram.error}><button onClick={() => void attempt(call('refreshStatus'), 'Checked.')}>Check again</button></Line>
           <Line name="Threads" on={cloud?.threads.connected} detail={cloud?.threads.username ? `@${cloud.threads.username}` : cloud?.threads.error ?? 'Not connected'}><button onClick={() => void attempt(call('linkThreads'), 'Finish in your browser, then come back.')}>{cloud?.threads.connected ? 'Connect again' : 'Connect Threads'}</button></Line>
           <Line name="Photo storage" on={cloud?.photos.connected} detail={cloud?.photos.error} />

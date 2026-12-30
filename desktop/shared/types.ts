@@ -151,6 +151,8 @@ export interface AppState {
   captionsFolder: string
   captionsLastRun: string | null
   connected: boolean
+  /** There is a key to show: the one in use, or the one made for a new online half. */
+  hasKey: boolean
   cloudUrl: string
   sync: { state: 'off' | 'busy' | 'ok' | 'error'; at?: string; error?: string }
   uploading: string[]

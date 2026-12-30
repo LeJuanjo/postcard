@@ -90,7 +90,7 @@ export class Organizer {
       suggestedFolders: store.config.inboxFolders.length ? [] : knownFolders(),
       autopilot: knownFolders().length > 0 || store.photos.some((p) => p.source === 'autopilot'), onlineFolder: this.onlineDir,
       captionsFolder: this.captionsDir, captionsLastRun: store.config.captionsLastRun,
-      connected: !!this.cloud, cloudUrl: store.config.cloudUrl, sync: this.sync, uploading: [...this.uploading, ...(this.cloud ? [...this.editedAt.keys()] : [])], cloud: this.status,
+      hasKey: !!(store.config.key || store.config.newKeys), connected: !!this.cloud, cloudUrl: store.config.cloudUrl, sync: this.sync, uploading: [...this.uploading, ...(this.cloud ? [...this.editedAt.keys()] : [])], cloud: this.status,
       update: this.updates.state, updateChecked: this.updates.checkedAt,
       alerts: this.alerts(), importing: this.importing, launchAtLogin: store.config.launchAtLogin, theme: store.config.theme, welcomed: store.config.welcomed, here: [...this.here],
     }
@@ -556,11 +556,15 @@ export class Organizer {
     clipboard.writeText(aiPrompt({ platform: process.platform, online: this.onlineDir, captions: this.captionsDir, address: this.store.config.cloudUrl, steps: steps(state), autopilot: state.autopilot }))
   }
 
-  /** For the owner's other computer. */
-  copyKey(): void {
-    if (!this.store.config.key) throw new Error('Connect the online half first.')
-    clipboard.writeText(safeStorage.decryptString(Buffer.from(this.store.config.key, 'base64')))
+  /** The key in use, or before connecting the one this app made. Only read when the owner asks to see it. */
+  showKey(): string {
+    const { key } = this.store.config
+    const own = key ? safeStorage.decryptString(Buffer.from(key, 'base64')) : this.newKeys()?.app
+    if (!own) throw new Error('There is no key yet. Press “Prepare the files” in the setup guide first.')
+    return own
   }
+
+  copyKey(): void { clipboard.writeText(this.showKey()) }
 
   copyPrompt(): void { clipboard.writeText(PROMPT(this.captionsDir)) }
   async openFolder({ which, id, folder: path_ }: { which: 'inbox' | 'captions' | 'online' | 'photo'; id?: string; folder?: string }): Promise<void> {

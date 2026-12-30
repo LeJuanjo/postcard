@@ -4,7 +4,7 @@ import { commands, LINKS, redeploy, steps, type StepId } from '../shared/setup'
 import type { Shared } from './App'
 import { attempt, call, say } from './api'
 import { addFolder } from './Folders'
-import { ConnectForm } from './Settings'
+import { ConnectForm, YourKey } from './Settings'
 import { Icon } from './ui'
 
 const Link = ({ to, children }: { to: string; children: ReactNode }) => <button className="link" onClick={() => void attempt(call('openLink', { url: to }))}>{children}</button>
@@ -43,8 +43,8 @@ export function Setup({ state, go, first }: Shared & { first: boolean }) {
           : <li>Open {platform === 'win32' ? 'PowerShell' : 'Terminal'} and run these, one after the other. Choose the free plan wherever it asks.
             {commands(platform, state.onlineFolder).map((c) => <Copy key={c.text} {...c} />)}</li>}
       </ol></>,
-    connect: state.connected ? <><p>Connected to {state.cloudUrl.replace('https://', '')}. For another computer, install the app there and enter the same address and key.</p><div className="group"><button onClick={() => void attempt(call('copyKey'), 'Key copied. Paste it on your other computer.')}>Copy key</button></div></>
-      : <><p>Enter the project’s main address, which Vercel shows after the last command. Leave the key empty if the app on this computer made the files. For an online half you already have, enter its key.</p><ConnectForm state={state} /></>,
+    connect: state.connected ? <><p>Connected to {state.cloudUrl.replace('https://', '')}. For another computer, install the app there and enter the same address and key.</p><YourKey /></>
+      : <><p>Enter the project’s main address, which Vercel shows after the last command. Leave the key empty if the app on this computer made the files. For an online half you already have, enter its key.</p><ConnectForm state={state} />{state.hasKey && <YourKey />}</>,
     instagram: <>
       <p>Your account must be a professional one: Creator or Business, free to switch in Instagram’s settings.</p>
       <ol className="todo">

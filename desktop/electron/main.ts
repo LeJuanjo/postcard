@@ -20,7 +20,7 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 const ACTIONS = ['createPost', 'addPhotos', 'savePost', 'hideAlert', 'getUpdate', 'checkUpdate', 'openReleases', 'approve', 'unapprove', 'deletePost', 'move', 'swapDates', 'postNow', 'resolve', 'skipDay', 'swapFiller', 'savePhoto', 'dismiss', 'dropFiles',
-  'saveSettings', 'addInbox', 'setInbox', 'removeInbox', 'results', 'setTheme', 'connect', 'disconnect', 'refreshStatus', 'linkThreads', 'setLaunchAtLogin', 'finishWelcome', 'copyPrompt', 'prepareOnline', 'copyAiPrompt', 'copyKey', 'copyText', 'openFolder', 'openLink', 'importFeed', 'importAutopilot', 'state'] as const
+  'saveSettings', 'addInbox', 'setInbox', 'removeInbox', 'results', 'setTheme', 'connect', 'disconnect', 'refreshStatus', 'linkThreads', 'setLaunchAtLogin', 'finishWelcome', 'copyPrompt', 'prepareOnline', 'copyAiPrompt', 'copyKey', 'showKey', 'copyText', 'openFolder', 'openLink', 'importFeed', 'importAutopilot', 'state'] as const
 
 let window: BrowserWindow | null = null
 let tray: Tray | null = null

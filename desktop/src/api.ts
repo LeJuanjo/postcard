@@ -38,6 +38,7 @@ interface Actions {
   prepareOnline: [void, string]
   copyAiPrompt: [void, void]
   copyKey: [void, void]
+  showKey: [void, string]
   copyText: [{ text: string }, void]
   openFolder: [{ which: 'inbox' | 'captions' | 'online' | 'photo'; id?: string; folder?: string }, void]
   openLink: [{ url: string }, void]

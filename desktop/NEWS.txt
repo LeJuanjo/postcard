@@ -1,1 +1,1 @@
-Postcard now updates itself: it tells you when a new version is ready and installs it with one click.
+You can now see and copy your Postcard key in the app, in the setup guide and in Settings.
