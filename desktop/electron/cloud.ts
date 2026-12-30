@@ -7,6 +7,11 @@ export class CloudError extends Error { constructor(message: string, readonly st
 
 const MAIN_ADDRESS = 'Vercel keeps this address locked. Use the main address of the project, such as my-project.vercel.app.'
 
+const DASHBOARD = 'That is the project’s page on Vercel. Use the project’s own address, which ends in .vercel.app.'
+const NOT_POSTCARD = 'Something else answered at that address, not Postcard’s online half. Use the project’s own address, which ends in .vercel.app.'
+
+const whole = (s: any): s is CloudStatus => !!s && typeof s.publishing === 'string' && [s.instagram, s.threads, s.photos].every((x) => typeof x?.connected === 'boolean') && Array.isArray(s.log)
+
 export class Cloud {
   constructor(private url: string, private key: string) {}
 
@@ -14,6 +19,7 @@ export class Cloud {
     const url = new URL(/^https?:\/\//.test(input.trim()) ? input.trim() : `https://${input.trim()}`)
     const local = ['localhost', '127.0.0.1'].includes(url.hostname)
     if (url.protocol !== 'https:' && !local) throw new CloudError('The address must start with https://')
+    if (/^(www\.)?vercel\.com$/.test(url.hostname)) throw new CloudError(DASHBOARD)
     return url.origin
   }
 
@@ -33,7 +39,12 @@ export class Cloud {
     throw new CloudError(data?.error ?? `The online half answered with an error (${response.status}).`, response.status)
   }
 
-  status() { return this.call<CloudStatus>('GET', 'status') }
+  /** Any website can answer with some JSON, so make sure it is really the online half. */
+  async status(): Promise<CloudStatus> {
+    const s = await this.call<CloudStatus>('GET', 'status')
+    if (!whole(s)) throw new CloudError(NOT_POSTCARD, 404)
+    return s
+  }
   sync(changes: Change[], since: number) { return this.call<{ docs: Change[]; rev: number }>('POST', 'sync', { changes, since }) }
   async upload(name: string, data: Uint8Array) { return (await this.call<{ url: string }>('POST', `upload?name=${encodeURIComponent(name)}`, data, 120)).url }
   publish(id: string) { return this.call<{ action: string; error?: string; permalink?: string }>('POST', 'publish', { id }, 300) }

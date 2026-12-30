@@ -473,12 +473,14 @@ export class Organizer {
   private connectSaved(): void {
     const { cloudUrl, key } = this.store.config
     if (!cloudUrl || !key) return
+    // Up to 1.4.1 the page on Vercel's dashboard was accepted too. Ask again, and keep the key.
+    try { Cloud.address(cloudUrl) } catch { this.store.setConfig({ cloudUrl: '', rev: 0 }); return }
     try { this.cloud = new Cloud(cloudUrl, safeStorage.decryptString(Buffer.from(key, 'base64'))); this.sync = { state: 'busy' } } catch { this.sync = { state: 'error', error: 'Connect again in Settings: the saved key can’t be read.' } }
   }
 
-  /** Without a key, the one this app made for the new online half is used. */
+  /** Without a key, the one this app made for the new online half is used, or the one it still has. */
   async connect({ url, key: typed }: { url: string; key?: string }): Promise<void> {
-    const key = typed?.trim() || this.newKeys()?.app
+    const key = typed?.trim() || this.newKeys()?.app || (this.store.config.key ? this.showKey() : '')
     if (!key) throw new Error('Enter the key too. On a computer that is already connected: Settings > Online half > Copy key.')
     let address: string
     try { address = Cloud.address(url) } catch (e) { throw e instanceof CloudError ? e : new Error('That address doesn’t look right.') }

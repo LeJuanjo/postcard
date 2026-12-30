@@ -2,6 +2,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import { cron, drawPhotos, launch, serveOnline, startServices, temp, tick, world } from './helpers'
 
@@ -193,6 +194,15 @@ test('connect, and the approved post is prepared online', async () => {
   await page.getByLabel('Key', { exact: true }).fill('wrong')
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('The key was not accepted')
+  await page.getByLabel('Address').fill('https://vercel.com/someone/my-project')
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'That is the project’s page on Vercel' })).toBeVisible()
+  const other = http.createServer((_, r) => { r.setHeader('content-type', 'application/json'); r.end('{"ok":true}') }).listen(9400, '127.0.0.1')
+  await page.getByLabel('Address').fill('http://127.0.0.1:9400')
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Something else answered' })).toBeVisible()
+  other.close()
+  await page.getByLabel('Address').fill('http://127.0.0.1:9200')
   await page.getByLabel('Key', { exact: true }).fill('app-key')
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.getByText('@demo.photography').first()).toBeVisible()
@@ -388,5 +398,14 @@ test('a new owner connects the online half they were given, with no key to type'
     await expect(page.locator('.trouble')).toHaveCount(0) // a step to do, not a failure
     await page.getByRole('button', { name: 'Copy key' }).click()
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/^[\w-]{43}$/)
+    // 1.4.1 and before could keep the dashboard as the address: ask again, and still know the key.
+    await app.close()
+    const file = path.join(fresh.data, 'config.json')
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), cloudUrl: 'https://vercel.com' }))
+    ;({ app, page } = await launch(fresh))
+    await nav('Settings')
+    await page.getByLabel('Address').fill('http://127.0.0.1:9300')
+    await page.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(page.locator('.setting').getByText('127.0.0.1:9300')).toBeVisible()
   } finally { own.kill() }
 })

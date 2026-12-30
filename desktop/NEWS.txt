@@ -1,1 +1,1 @@
-You can now see and copy your Postcard key in the app, in the setup guide and in Settings.
+Your Postcard key is now visible in the app, and connecting with a wrong address explains what to enter instead of failing.
