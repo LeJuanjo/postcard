@@ -1,3 +1,4 @@
+import { shownVersion } from '../package.json'
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, Tray } from 'electron'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
