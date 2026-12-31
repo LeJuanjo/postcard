@@ -19,7 +19,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'photo', privileges: { standard: true, secure: true } },
 ])
 
-const ACTIONS = ['createPost', 'addPhotos', 'savePost', 'hideAlert', 'getUpdate', 'checkUpdate', 'openReleases', 'approve', 'unapprove', 'deletePost', 'move', 'swapDates', 'postNow', 'resolve', 'skipDay', 'swapFiller', 'savePhoto', 'dismiss', 'dropFiles',
+const ACTIONS = ['createPost', 'addPhotos', 'savePost', 'hideAlert', 'getUpdate', 'checkUpdate', 'openReleases', 'approve', 'unapprove', 'deletePost', 'clearSuggestions', 'move', 'swapDates', 'postNow', 'resolve', 'skipDay', 'swapFiller', 'savePhoto', 'dismiss', 'dropFiles',
   'saveSettings', 'addInbox', 'setInbox', 'removeInbox', 'results', 'setTheme', 'connect', 'disconnect', 'refreshStatus', 'linkThreads', 'useToken', 'askClaude', 'setLaunchAtLogin', 'finishWelcome', 'copyPrompt', 'prepareOnline', 'copyAiPrompt', 'copyKey', 'showKey', 'copyText', 'openFolder', 'openLink', 'importFeed', 'importAutopilot', 'state'] as const
 
 let window: BrowserWindow | null = null

@@ -20,6 +20,7 @@ interface Actions {
   skipDay: [{ day: string; skip: boolean }, void]
   swapFiller: [{ id: string }, void]
   savePhoto: [{ id: string; patch: Partial<Photo> }, void]
+  clearSuggestions: [void, void]
   dismiss: [{ ids: string[]; dismissed: boolean }, void]
   dropFiles: [{ paths: string[]; folder?: string }, { photos: number; folders: number }]
   saveSettings: [Partial<Settings>, void]

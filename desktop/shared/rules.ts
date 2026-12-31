@@ -123,6 +123,11 @@ export function closest(id: string, ids: Iterable<string>): string | undefined {
   return best
 }
 
+/** An idea of Claude's that the owner has not touched. Its photos are still free for other posts. */
+export const isSuggestion = (p: Post): boolean => !!p.suggested && p.status === 'draft' && !p.scheduledAt && !p.typed.length && !p.id.startsWith('autopilot-')
+/** More ideas than this at once are a pile, not a help. */
+export const MAX_SUGGESTIONS = 5
+
 // ---- text ------------------------------------------------------------------------------------
 
 export function cleanHashtags(input: string | string[]): string[] {

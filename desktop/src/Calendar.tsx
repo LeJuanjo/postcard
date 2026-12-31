@@ -1,6 +1,6 @@
-import { useMemo, useState, type DragEvent } from 'react'
+import { Fragment, useMemo, useState, type DragEvent } from 'react'
 import { addDays, dayOf, DAYS, isUpcoming, plannedFillers, sayDay, timeOn, weekday, type Filler } from '../shared/schedule'
-import { waitsForText } from '../shared/rules'
+import { isSuggestion, waitsForText } from '../shared/rules'
 import type { Post } from '../shared/types'
 import type { Shared } from './App'
 import { attempt, call, say } from './api'
@@ -38,6 +38,8 @@ export function Calendar({ state, now, here, open, plan }: Shared) {
   }
   const days = Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i))
   const loose = posts.filter((p) => p.status === 'draft' && (!p.scheduledAt || p.scheduledAt < now)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const ideas = loose.filter(isSuggestion)
+  const [clearing, setClearing] = useState(false)
 
   const drop = (e: DragEvent, day: string) => {
     setTarget(null)
@@ -86,14 +88,21 @@ export function Calendar({ state, now, here, open, plan }: Shared) {
         <aside className="tray" aria-label="Drafts">
           <h2>Drafts</h2>
           {loose.length === 0 && <p className="quiet">Drafts without a day wait here. Drag one onto the calendar.</p>}
-          {loose.map((p) => (
+          {[...loose.filter((p) => !isSuggestion(p)), ...ideas].map((p, i) => (<Fragment key={p.id}>
+            {p === ideas[0] && <h2 className={i ? 'later' : ''}><span>Suggestions</span><button className="plain" onClick={() => setClearing(true)}>Clear all</button></h2>}
             <button key={p.id} className="draft" draggable onDragStart={(e) => { e.dataTransfer.setData('text/post', p.id); e.dataTransfer.effectAllowed = 'move' }} onClick={() => open(p.id)}>
               <Thumb id={p.photoIds[0]} here={here} />
               <span><b>{label(p)}</b><small>{p.scheduledAt ? 'Its day has passed' : `${p.photoIds.length} ${p.photoIds.length === 1 ? 'photo' : 'photos'}`}</small><StatusTag post={p} /></span>
-            </button>
+            </button></Fragment>
           ))}
         </aside>
       </div>
+      {clearing && (
+        <Dialog title="Clear all suggestions?" onClose={() => setClearing(false)}>
+          <p>{ideas.length === 1 ? 'The suggested post goes away.' : `The ${ideas.length} suggested posts go away.`} Their photos stay in your inbox, and your own drafts stay too.</p>
+          <footer><span className="spacer" /><button onClick={() => setClearing(false)}>Keep them</button><button className="primary" onClick={() => void attempt(call('clearSuggestions').then(() => setClearing(false)), 'Suggestions cleared.')}>Clear all</button></footer>
+        </Dialog>
+      )}
       {shown && <FillerDialog filler={shown} today={today} here={here} close={() => setFiller(null)} open={open} repostNote={!posts.some((p) => p.status === 'reserve')} />}
     </div>
   )

@@ -7,7 +7,7 @@ import path from 'node:path'
 import { alerts, countNights } from '../shared/alerts'
 import { applyAnswer, buildTodo, claudeLink, INSTRUCTIONS, parseAnswer, PROMPT, TASK_PROMPT, type Answer, undescribed } from '../shared/captions'
 import { bareSize, cleanBorder, innerOf, lookOf } from '../shared/frames'
-import { altsOf, cleanFrame, closest, cleanHashtags, MAX_SLIDES, postRatio, pickRemix, postTitle, problems, remixText, REPOST_TAG, waitsForText, whyNotReusable } from '../shared/rules'
+import { altsOf, cleanFrame, closest, cleanHashtags, isSuggestion, MAX_SLIDES, MAX_SUGGESTIONS, postRatio, pickRemix, postTitle, problems, remixText, REPOST_TAG, waitsForText, whyNotReusable } from '../shared/rules'
 import { aiPrompt, LINKS, steps } from '../shared/setup'
 import { countPerDay, isUpcoming, nextFreeSlot, wallClock } from '../shared/schedule'
 import type { Alert, AppState, CloudStatus, Photo, Post, Results, Settings, TextField, Theme } from '../shared/types'
@@ -189,6 +189,7 @@ export class Organizer {
     const ids = [...new Set(photoIds)].slice(0, MAX_SLIDES)
     if (!ids.length) throw new Error('Choose at least one photo.')
     for (const id of ids) await this.adopt(id)
+    this.takeFromSuggestions(ids)
     const photos = ids.map((id) => this.store.photo(id)!)
     const id = randomUUID()
     const places = [...new Set(photos.map((p) => p.place).filter(Boolean))]
@@ -222,6 +223,8 @@ export class Organizer {
       if (empty) allowed.captioned = false
     }
     allowed.typed = [...typed]
+    if (post.suggested) allowed.suggested = false // now it is the owner's own
+    if (allowed.photoIds) this.takeFromSuggestions(allowed.photoIds, id)
     if (allowed.frame) allowed.frame = cleanFrame(allowed.frame, allowed.photoIds ?? post.photoIds)
     const looks = (p: Pick<Post, 'photoIds' | 'frame'>) => JSON.stringify([p.photoIds, p.frame])
     if (looks({ ...post, ...allowed }) !== looks(post)) {
@@ -251,6 +254,19 @@ export class Organizer {
     this.editedAt.delete(id)
     this.store.patch('post', id, { status: 'approved', scheduledAt: when, error: null, attempts: 0, suggested: false, origin: post.origin })
   }
+
+  /** A photo the owner uses, or excludes, leaves the suggestions it was in. */
+  private takeFromSuggestions(ids: string[], except?: string): void {
+    for (const post of this.store.posts) {
+      if (post.id === except || !isSuggestion(post)) continue
+      const left = post.photoIds.filter((id) => !ids.includes(id))
+      if (!left.length) this.deletePost({ id: post.id })
+      else if (left.length < post.photoIds.length) this.store.patch('post', post.id, { photoIds: left })
+    }
+  }
+
+  /** Removes the ideas nobody touched. Their photos were free all along. */
+  clearSuggestions(): void { for (const p of this.store.posts.filter(isSuggestion)) this.deletePost({ id: p.id }) }
 
   unapprove({ id }: { id: string }): void { this.editable(id); this.store.patch('post', id, { status: 'draft', images: [] }) }
 
@@ -358,6 +374,7 @@ export class Organizer {
   }
 
   dismiss({ ids, dismissed }: { ids: string[]; dismissed: boolean }): void {
+    if (dismissed) this.takeFromSuggestions(ids)
     for (const id of ids) {
       const known = this.store.photo(id)
       const inbox = this.inbox.photos.find((p) => p.id === id)
@@ -761,7 +778,7 @@ export class Organizer {
   }
 
   private async applyFile(name: string, answer: Answer): Promise<void> {
-    if (name.startsWith('suggest-') && answer.photoIds?.length) {
+    if (name.startsWith('suggest-') && answer.photoIds?.length && this.store.posts.filter(isSuggestion).length < MAX_SUGGESTIONS) {
       const free = new Set(this.unused().map((p) => p.id))
       const photoIds = answer.photoIds.filter((id) => free.has(id))
       if (photoIds.length) {

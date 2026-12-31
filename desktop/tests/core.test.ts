@@ -337,3 +337,13 @@ describe('frames', () => {
     expect(R.cleanFrame({ ...R.NO_FRAME, border: 90 }, []).border).toBe(20)
   })
 })
+
+it('suggests only a few posts, and never more on top of a pile', () => {
+  const idea = (n: number, over = {}) => ({ id: `s${n}`, status: 'draft', suggested: true, photoIds: [], typed: [], images: [], alts: {}, hashtags: ['#a'], caption: 'x', threadsText: 'y', scheduledAt: null, captioned: true, origin: 'new', ...over }) as any
+  const inbox = [{ id: 'p', root: '/', path: '/p.jpg', name: 'p.jpg', folder: '', exportedAt: 1, w: 3, h: 2 }]
+  const todo = (posts: any[]) => buildTodo({ posts, photos: [], inbox, settings: R.DEFAULT_SETTINGS }, { post: (i) => i, inbox: (p) => p.path, has: () => true }, '')
+  expect([todo([]).rules.suggestions, todo([]).unusedPhotos.length]).toEqual([5, 1])
+  expect(todo([idea(1), idea(2)]).rules.suggestions).toBe(3)
+  expect(todo([1, 2, 3, 4, 5, 6].map((n) => idea(n))).unusedPhotos).toEqual([])
+  expect([idea(1), idea(1, { typed: ['caption'] }), idea(1, { scheduledAt: '2027-01-01T09:00' }), idea(1, { status: 'approved' })].map(R.isSuggestion)).toEqual([true, false, false, false])
+})

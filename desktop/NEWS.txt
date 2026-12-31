@@ -1,1 +1,1 @@
-Exclude photos you don't want from the inbox, one by one or a whole group, and bring them back whenever you like.
+Fixed: photos in a suggested post no longer look used in the inbox. At most 5 suggestions wait at a time, and you can clear them all at once.

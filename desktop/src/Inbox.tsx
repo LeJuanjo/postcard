@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { batches, MAX_SLIDES } from '../shared/rules'
-import type { AppState, InboxPhoto } from '../shared/types'
+import { batches, isSuggestion, MAX_SLIDES } from '../shared/rules'
+import type { AppState, InboxPhoto, Status } from '../shared/types'
 import type { Shared } from './App'
 import { sayDay } from '../shared/schedule'
 import { attempt, call, say } from './api'
@@ -8,9 +8,11 @@ import { addFolder, Folders } from './Folders'
 import { Dialog, Empty, Icon, Preview, Thumb } from './ui'
 
 const sets = (state: AppState) => ({
-  used: new Set(state.posts.flatMap((p) => p.photoIds)),
+  used: new Map(state.posts.filter((p) => !isSuggestion(p)).flatMap((p) => p.photoIds.map((id) => [id, p.status] as const))),
+  suggested: new Set(state.posts.filter(isSuggestion).flatMap((p) => p.photoIds)),
   dismissed: new Set(state.photos.filter((p) => p.dismissed).map((p) => p.id)),
 })
+const USED: Record<Status, string> = { draft: 'In your draft', failed: 'In your draft', approved: 'Planned', reserve: 'In a remix', publishing: 'Posting', unclear: 'Posted', posted: 'Posted' }
 /** Photos in the export folder that are not in a post yet. */
 export function waitingPhotos(state: AppState): InboxPhoto[] {
   const { used, dismissed } = sets(state)
@@ -25,7 +27,7 @@ export function Inbox({ state, open, now, day, setDay, folder, setFolder }: Shar
   const [managing, setManaging] = useState(false)
   const anchor = useRef<string | null>(null)
   const area = useRef<HTMLDivElement>(null)
-  const { used, dismissed } = useMemo(() => sets(state), [state])
+  const { used, suggested, dismissed } = useMemo(() => sets(state), [state])
   const waiting = useMemo(() => waitingPhotos(state), [state])
   const excluded = useMemo(() => state.inbox.filter((p) => dismissed.has(p.id) && !used.has(p.id)), [state.inbox, dismissed, used])
   const folders = state.inboxFolders
@@ -134,7 +136,7 @@ export function Inbox({ state, open, now, day, setDay, folder, setFolder }: Shar
                 <div className="tiles">
                   {g.photos.map((p) => {
                     const n = picked.indexOf(p.id)
-                    const note = used.has(p.id) ? 'In a post' : dismissed.has(p.id) ? 'Excluded' : p.seenAs ? 'Posted before' : ''
+                    const note = used.has(p.id) ? USED[used.get(p.id)!] : dismissed.has(p.id) ? 'Excluded' : p.seenAs ? 'Posted before' : ''
                     return (
                       <div key={p.id} className={`tile${n >= 0 ? ' chosen' : ''}${note && view !== 'excluded' ? ' used' : ''}`} style={{ aspectRatio: `${Math.max(0.6, Math.min(1.9, p.w / p.h))}` }}>
                         <button className="cover" data-photo={p.id} aria-pressed={n >= 0} aria-label={p.name} title={p.name} onClick={(e) => pick(p.id, e)} onKeyDown={(e) => tileKey(e, p.id)}><Thumb id={p.id} here={null} /></button>
@@ -143,6 +145,7 @@ export function Inbox({ state, open, now, day, setDay, folder, setFolder }: Shar
                         {note === 'Excluded' && <button className="back" tabIndex={-1} aria-label={`Bring back ${p.name}`} onClick={() => exclude([p.id], false)}>Bring back</button>}
                         {n >= 0 && <span className="number">{n + 1}</span>}
                         {note && view !== 'excluded' && <span className="tag">{note}</span>}
+                        {!note && suggested.has(p.id) && <span className="tag" title="Claude suggested a post with this photo. You can still use it as you like.">Suggested</span>}
                       </div>
                     )
                   })}
