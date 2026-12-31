@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { nightComesFirst } from '../shared/alerts'
 import { undescribed } from '../shared/captions'
+import { bareSize, borderShare, innerOf, lookOf } from '../shared/frames'
 import { cleanHashtags, fullCaption, MAX_CAPTION, MAX_HASHTAGS, MAX_SLIDES, MAX_THREADS, NO_FRAME, postRatio, problems, waitsForText } from '../shared/rules'
 import { countPerDay, instant, nextFreeSlot, sayDay, sayWhen, slotsOn } from '../shared/schedule'
 import type { Frame, Post, Shape, TextField } from '../shared/types'
 import type { Shared } from './App'
 import { askClaude, attempt, call, say } from './api'
 import { waitingPhotos } from './Inbox'
-import { Dialog, Icon, StatusTag, Thumb } from './ui'
+import { Dialog, FrameChoice, Icon, photoBox, StatusTag, Thumb, withoutFrame } from './ui'
 
 type Draft = Pick<Post, 'caption' | 'hashtags' | 'threadsText' | 'place' | 'alts' | 'frame'>
 /** 'Tomorrow, 09:00' in the middle of a sentence. */
@@ -61,8 +62,8 @@ export function Builder({ state, now, here, post, close }: Shared & { post: Post
 
   const photos = useMemo(() => post.photoIds.map((id) => state.photos.find((p) => p.id === id)), [post.photoIds, state.photos])
   const frame = draft.frame ?? NO_FRAME
-  const ratio = postRatio(frame, photos.flatMap((p) => (p ? [p] : [])))
-  const border = frame.color ?? settings.padColor
+  const { border, color, trim } = lookOf({ ...post, frame: draft.frame }, settings)
+  const ratio = postRatio(frame, photos.flatMap((p) => (p ? [bareSize(p, trim)] : [])), border)
   const at = Math.min(slide, Math.max(0, post.photoIds.length - 1))
   const current = photos[at]
   const live: Post = { ...post, ...draft }
@@ -78,7 +79,10 @@ export function Builder({ state, now, here, post, close }: Shared & { post: Post
   // Moving a photo inside its frame: only along the side that is cut off.
   const pull = useRef<{ x: number; y: number } | null>(null)
   const focus = (current && frame.focus[current.id]) || { x: 0.5, y: 0.5 }
-  const loose = current ? { x: current.w / current.h > ratio * 1.001, y: current.w / current.h < ratio / 1.001 } : { x: false, y: false }
+  const share = borderShare(ratio, border)
+  const room = (ratio * (1 - 2 * share.x)) / (1 - 2 * share.y)
+  const seen = current ? bareSize(current, trim) : null
+  const loose = seen ? { x: seen.w / seen.h > room * 1.001, y: seen.w / seen.h < room / 1.001 } : { x: false, y: false }
   const movable = !locked && frame.fill && (loose.x || loose.y)
   const nudge = (dx: number, dy: number) => {
     if (!current) return
@@ -86,11 +90,12 @@ export function Builder({ state, now, here, post, close }: Shared & { post: Post
     reframe({ focus: { ...frame.focus, [current.id]: { x: loose.x ? part(focus.x + dx) : 0.5, y: loose.y ? part(focus.y + dy) : 0.5 } } })
   }
   const slideBy = (e: PointerEvent<HTMLDivElement>) => {
-    if (!pull.current || !current) return
-    const box = e.currentTarget.getBoundingClientRect()
+    if (!pull.current || !seen) return
+    const outer = e.currentTarget.getBoundingClientRect()
+    const box = { width: outer.width * (1 - 2 * share.x), height: outer.height * (1 - 2 * share.y) }
     const [dx, dy] = [e.clientX - pull.current.x, e.clientY - pull.current.y]
     pull.current = { x: e.clientX, y: e.clientY }
-    const shape = current.w / current.h
+    const shape = seen.w / seen.h
     nudge(loose.x ? -dx / (box.height * shape - box.width) : 0, loose.y ? -dy / (box.width / shape - box.height) : 0)
   }
   const nudgeKey = (e: KeyboardEvent) => {
@@ -158,10 +163,10 @@ export function Builder({ state, now, here, post, close }: Shared & { post: Post
       <div className="builder-split">
         <section className="stage" aria-label="Photos">
           <div className="frame-space">
-            <div className={`frame${frame.fill ? ' filled' : ''}${movable ? ' movable' : ''}`} style={{ aspectRatio: String(ratio), background: border, '--ratio': ratio } as React.CSSProperties}
+            <div className={`frame${frame.fill ? ' filled' : ''}${movable ? ' movable' : ''}`} style={{ aspectRatio: String(ratio), background: color, '--ratio': ratio } as React.CSSProperties}
               tabIndex={movable ? 0 : undefined} role={movable ? 'group' : undefined} aria-label={movable ? 'Photo in its frame. Drag it, or use the arrow keys, to choose the part that shows' : undefined} onKeyDown={nudgeKey}
               onPointerDown={(e) => { if (movable && !(e.target as HTMLElement).closest('button')) { pull.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId) } }} onPointerMove={slideBy} onPointerUp={() => { pull.current = null }} onPointerCancel={() => { pull.current = null }}>
-              {post.photoIds[at] && (here.has(post.photoIds[at]) ? <img src={`photo://copy/${post.photoIds[at]}`} alt={draft.alts[post.photoIds[at]] ?? ''} draggable={false} style={{ objectPosition: `${focus.x * 100}% ${focus.y * 100}%` }} /> : <span className="quiet">This photo is still arriving</span>)}
+              {post.photoIds[at] && (here.has(post.photoIds[at]) ? <img src={`photo://copy/${post.photoIds[at]}`} alt={draft.alts[post.photoIds[at]] ?? ''} draggable={false} style={{ ...photoBox(ratio, border), ...withoutFrame(innerOf(current, trim)), objectPosition: `${focus.x * 100}% ${focus.y * 100}%` }} /> : <span className="quiet">This photo is still arriving</span>)}
               {post.photoIds.length > 1 && <span className="counter">{at + 1}/{post.photoIds.length}</span>}
               {at > 0 && <button className="turn prev" aria-label="Previous photo" onClick={() => setSlide(at - 1)}><Icon name="left" /></button>}
               {at < post.photoIds.length - 1 && <button className="turn next" aria-label="Next photo" onClick={() => setSlide(at + 1)}><Icon name="right" /></button>}
@@ -187,9 +192,8 @@ export function Builder({ state, now, here, post, close }: Shared & { post: Post
               )}
               <div className="segments" role="group" aria-label="Shape">{([['auto', 'Auto'], ['4:5', '4:5'], ['1:1', 'Square'], ['3:2', '3:2']] as [Shape, string][]).map(([shape, name]) => <button key={shape} aria-pressed={frame.shape === shape} onClick={() => reframe({ shape })}>{name}</button>)}</div>
               <div className="segments" role="group" aria-label="Fit"><button aria-pressed={!frame.fill} onClick={() => reframe({ fill: false })}>Whole</button><button aria-pressed={frame.fill} onClick={() => reframe({ fill: true })}>Fill</button></div>
-              {frame.fill ? <small className="quiet">{movable ? 'Drag the photo to choose what shows.' : 'This photo already fits.'}</small> : (
-                <div className="swatches" role="group" aria-label="Border colour">{[...new Set(['#ffffff', '#000000', settings.padColor.toLowerCase()])].map((c) => <button key={c} style={{ background: c }} aria-label={c === '#ffffff' ? 'White border' : c === '#000000' ? 'Black border' : 'Border colour from Settings'} aria-pressed={border.toLowerCase() === c} onClick={() => reframe({ color: c })} />)}<label className="swatch-own" title="Another colour"><input type="color" aria-label="Another border colour" value={border} onChange={(e) => reframe({ color: e.target.value })} /></label></div>
-              )}
+              <FrameChoice border={border} color={color} set={reframe} />
+              {frame.fill && <small className="quiet">{movable ? 'Drag the photo to choose what shows.' : 'This photo already fits.'}</small>}
             </div>
           )}
           {again.length > 0 && <p className="note">{again.length === 1 ? 'One of these photos was' : `${again.length} of these photos were`} already posted ({again.map((p) => sayDay(p!.firstPosted!, today, true)).slice(0, 2).join(', ')}).</p>}

@@ -1,5 +1,5 @@
 /** Runs in a hidden window. Turns picture bytes into fingerprints, copies and slides. */
-import { cropSize, MAX_RATIO, MIN_RATIO, slideSize } from '../shared/rules'
+import { findFrame, placeSlide } from '../shared/frames'
 
 declare const picture: { onJob: (f: (id: number, job: string, args: any) => void) => void; done: (id: number, error: string | null, result?: unknown) => void }
 
@@ -108,21 +108,23 @@ const jobs: Record<string, (a: any) => Promise<unknown>> = {
     img.close()
     return result
   },
-  async slide({ data, ratio, padColor, fill, focus }) {
+  /** What lies inside a frame the picture came with, or null. */
+  async inner({ data }) {
     const img = await open(data)
-    if (fill) {
-      const f = cropSize(img.width, img.height, ratio, focus)
-      const whole = shrink(img, Math.ceil((img.width * f.cw) / f.sw), Math.ceil((img.height * f.ch) / f.sh))
-      const k = (whole as { width: number }).width / img.width
-      const { c, g } = canvas(f.cw, f.ch)
-      g.drawImage(whole, f.sx * k, f.sy * k, f.sw * k, f.sh * k, 0, 0, f.cw, f.ch)
-      img.close()
-      return jpeg(c, 0.92)
-    }
-    const s = slideSize(img.width, img.height, Math.min(Math.max(ratio, MIN_RATIO), MAX_RATIO))
-    const { c, g } = canvas(s.cw, s.ch, padColor)
-    g.drawImage(shrink(img, s.iw, s.ih), Math.floor((s.cw - s.iw) / 2), Math.floor((s.ch - s.ih) / 2), s.iw, s.ih)
+    const c = fitted(img, 1440, 1800)
     img.close()
+    return findFrame(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data, c.width, c.height)
+  },
+  async slide({ data, ratio, color, border, fill, focus, inner }) {
+    const whole = await open(data)
+    const img = inner ? await createImageBitmap(whole, Math.round(inner.x * whole.width), Math.round(inner.y * whole.height), Math.max(1, Math.round(inner.w * whole.width)), Math.max(1, Math.round(inner.h * whole.height))) : whole
+    const p = placeSlide(img.width, img.height, ratio, border, fill, focus)
+    const from = shrink(img, Math.ceil((img.width * p.dw) / p.sw), Math.ceil((img.height * p.dh) / p.sh))
+    const k = (from as { width: number }).width / img.width
+    const { c, g } = canvas(p.cw, p.ch, color)
+    g.drawImage(from, p.sx * k, p.sy * k, p.sw * k, p.sh * k, p.dx, p.dy, p.dw, p.dh)
+    img.close()
+    whole.close()
     return jpeg(c, 0.92)
   },
 }

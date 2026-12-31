@@ -173,6 +173,8 @@ button.folder-path:hover { color: var(--text); border-color: transparent; }
 /* ---- grid */
 .profile { width: min(100%, 560px); margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
 .cell { position: relative; aspect-ratio: 3 / 4; height: auto; padding: 0; border: 0; border-radius: 0; overflow: hidden; }
+.cell .slide { position: absolute; top: 0; left: 50%; width: auto; height: 100%; transform: translateX(-50%); }
+.cell .slide img { position: absolute; }
 .cell:disabled { opacity: 1; }
 .cell .tag { position: absolute; left: 7px; bottom: 7px; }
 .cell .many { position: absolute; top: 7px; right: 7px; padding: 4px; border-radius: 5px; background: #0009; color: #fff; }
@@ -186,7 +188,7 @@ button.folder-path:hover { color: var(--text); border-color: transparent; }
 .stage .note { margin: 0; background: var(--panel); }
 .frame-space { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
 .frame { position: relative; width: min(100cqw, 100cqh * var(--ratio)); display: grid; place-items: center; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
-.frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.frame img { position: absolute; object-fit: contain; }
 .frame .counter { position: absolute; top: 10px; right: 10px; padding: 1px 9px; border-radius: 10px; background: #000a; color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
 .frame.filled img { object-fit: cover; }
 .frame.movable { cursor: grab; touch-action: none; }
@@ -198,6 +200,14 @@ button.folder-path:hover { color: var(--text); border-color: transparent; }
 .swatches { display: flex; align-items: center; gap: 7px; }
 .swatches button { width: 24px; min-height: 24px; padding: 0; border-radius: 50%; border-color: var(--quiet); }
 .swatches button[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.frame-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
+.stage .frame-choice { justify-content: center; }
+.thickness { display: flex; align-items: center; gap: 8px; }
+.thickness input { width: 120px; min-height: 0; padding: 0; accent-color: var(--accent); }
+.thickness output { width: 42px; font-variant-numeric: tabular-nums; color: var(--quiet); }
+.looks { display: flex; align-items: center; justify-content: center; gap: 22px; padding: 18px; border-radius: 8px; background: var(--bg); }
+.looks > div { position: relative; height: 130px; box-shadow: 0 0 0 1px var(--line); }
+.looks span { position: absolute; background: linear-gradient(#8fb3cc 0 45%, #55766b 45% 72%, #2f4a45 72%); }
 .swatch-own input { display: block; width: 34px; min-height: 26px; padding: 2px; }
 .turn { position: absolute; top: 50%; translate: 0 -50%; width: 32px; padding: 0; border-radius: 50%; border-color: transparent; background: #000a; color: #fff; }
 .turn.prev { left: 10px; } .turn.next { right: 10px; }

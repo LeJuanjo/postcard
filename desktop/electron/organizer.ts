@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { alerts, countNights } from '../shared/alerts'
 import { applyAnswer, buildTodo, claudeLink, INSTRUCTIONS, parseAnswer, PROMPT, TASK_PROMPT, type Answer, undescribed } from '../shared/captions'
+import { bareSize, cleanBorder, innerOf, lookOf } from '../shared/frames'
 import { altsOf, cleanFrame, closest, cleanHashtags, MAX_SLIDES, postRatio, pickRemix, postTitle, problems, remixText, REPOST_TAG, waitsForText, whyNotReusable } from '../shared/rules'
 import { aiPrompt, LINKS, steps } from '../shared/setup'
 import { countPerDay, isUpcoming, nextFreeSlot, wallClock } from '../shared/schedule'
@@ -403,8 +404,15 @@ export class Organizer {
     const next = { ...before, ...patch }
     new Intl.DateTimeFormat('en', { timeZone: next.timezone }) // throws for an unknown zone
     if (next.publishing === 'live' && before.publishing !== 'live' && !this.status?.instagram.connected) throw new Error('Connect Instagram first.')
+    next.border = cleanBorder(next.border)
     this.store.put('settings', 'main', next)
-    if (next.padColor !== before.padColor) for (const p of this.store.posts) if (['approved', 'reserve'].includes(p.status) && p.images.length) this.store.patch('post', p.id, { images: [] })
+    // Slides already online are made again, a little later, so trying a few frames uploads only the last.
+    const again = this.store.posts.filter((p) => ['approved', 'reserve'].includes(p.status) && JSON.stringify(lookOf(p, before)) !== JSON.stringify(lookOf(p, next)))
+    for (const p of again) {
+      this.editedAt.set(p.id, Date.now())
+      if (p.images.length) this.store.patch('post', p.id, { images: [] })
+    }
+    if (again.length) setTimeout(() => this.workSoon(0), EDITING + 100)
   }
 
   /** Watch one more folder. Returns what was decided, or null when the owner changed their mind. */
@@ -799,11 +807,12 @@ export class Organizer {
 
   private async round(): Promise<void> {
     try {
-      if (!this.cloud) { this.keepReserves(); return }
+      if (!this.cloud) { this.keepReserves(); await this.findFrames(); return }
       await this.exchange()
       this.keepReserves()
       await this.fetchMissing()
       await this.prepare()
+      await this.findFrames()
       await this.backUpPhotos()
       if (this.store.hasChanges) await this.exchange()
       if (Date.now() - this.statusAt > 5 * 60_000) await this.refreshStatus()
@@ -858,6 +867,21 @@ export class Organizer {
     }
   }
 
+  /** The photo, knowing whether it came with a frame of its own. */
+  private async withInner(photo: Photo): Promise<Photo> {
+    if (photo.inner !== undefined || !this.here.has(photo.id)) return photo
+    const inner = await this.pictures.inner(photo.id).catch(() => null)
+    this.store.patch('photo', photo.id, { inner })
+    return { ...photo, inner }
+  }
+
+  /** Look for frames in the photos kept here, once each, as soon as any post needs to know. */
+  private async findFrames(): Promise<void> {
+    const { store } = this
+    if (!lookOf({ status: 'draft' }, store.settings).trim && !store.posts.some((p) => lookOf(p, store.settings).trim)) return
+    for (const photo of store.photos) await this.withInner(photo)
+  }
+
   /** Upload the finished slides of approved posts and waiting remixes. */
   private async prepare(): Promise<void> {
     const order = this.store.posts.filter((p) => ['approved', 'reserve'].includes(p.status) && !p.images.length)
@@ -871,15 +895,16 @@ export class Organizer {
       this.emit()
       const photos = post.photoIds.map((p) => this.store.photo(p)).filter((p): p is Photo => !!p)
       if (photos.length !== post.photoIds.length) continue
-      const look = (p: Post) => JSON.stringify([p.photoIds, p.frame, p.frame?.color ?? this.store.settings.padColor])
+      const look = (p: Post) => JSON.stringify([p.photoIds, p.frame, lookOf(p, this.store.settings)])
       const before = look(post)
-      const ratio = postRatio(post.frame, photos)
-      const color = post.frame?.color ?? this.store.settings.padColor
+      const { border, color, trim } = lookOf(post, this.store.settings)
+      if (trim) for (const [i, photo] of photos.entries()) photos[i] = await this.withInner(photo)
+      const ratio = postRatio(post.frame, photos.map((p) => bareSize(p, trim)), border)
       const images: string[] = []
-      for (const [i, photo] of photos.entries()) images.push(await this.cloud!.upload(`posts/${id}/${String(i).padStart(2, '0')}`, await this.pictures.slide(photo.id, ratio, color, !!post.frame?.fill, post.frame?.focus[photo.id])))
+      for (const [i, photo] of photos.entries()) images.push(await this.cloud!.upload(`posts/${id}/${String(i).padStart(2, '0')}`, await this.pictures.slide(photo.id, { ratio, color, border, fill: !!post.frame?.fill, focus: post.frame?.focus[photo.id], inner: innerOf(photo, trim) })))
       const now = this.store.post(id)
       const same = now && ['approved', 'reserve'].includes(now.status) && look(now) === before
-      if (same) { this.store.patch('post', id, { images }); await this.exchange() }
+      if (same) { this.store.patch('post', id, { images, look: { border, color, trim } }); await this.exchange() }
     }
     this.uploading = []
   }

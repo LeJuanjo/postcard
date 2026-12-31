@@ -4,6 +4,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
+import type { Inner } from '../shared/types'
 import { writeSafely } from './store'
 
 export interface Seen { id: string; w: number; h: number; thumb: Uint8Array }
@@ -79,7 +80,10 @@ export class Pictures {
     return (await this.run<{ copy: Uint8Array }>('copy', { data: await fs.promises.readFile(this.copyPath(id)), width: 1440, height: 1800 })).copy
   }
 
-  async slide(id: string, ratio: number, padColor: string, fill: boolean, focus?: { x: number; y: number }): Promise<Uint8Array> {
-    return this.run<Uint8Array>('slide', { data: await fs.promises.readFile(this.copyPath(id)), ratio, padColor, fill, focus })
+  /** Looks for a white or black frame that is part of the kept copy. The copy itself never changes. */
+  async inner(id: string): Promise<Inner | null> { return this.run<Inner | null>('inner', { data: await fs.promises.readFile(this.copyPath(id)) }) }
+
+  async slide(id: string, how: { ratio: number; color: string; border: number; fill: boolean; focus?: { x: number; y: number }; inner?: Inner }): Promise<Uint8Array> {
+    return this.run<Uint8Array>('slide', { data: await fs.promises.readFile(this.copyPath(id)), ...how })
   }
 }

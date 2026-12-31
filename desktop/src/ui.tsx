@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { postTitle, waitsForText } from '../shared/rules'
-import type { Post } from '../shared/types'
+import { borderShare, MAX_BORDER, USUAL_BORDER } from '../shared/frames'
+import type { Inner, Post } from '../shared/types'
 
 const PATHS: Record<string, ReactNode> = {
   calendar: <><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 9.5h17M8 3v4M16 3v4" /></>,
@@ -31,6 +32,37 @@ export const Icon = ({ name, size = 18 }: { name: keyof typeof PATHS | string; s
 export function Thumb({ id, here, alt = '' }: { id?: string; here: Set<string> | null; alt?: string }) {
   if (!id || (here && !here.has(id))) return <span className="thumb missing" title="This photo has not arrived on this computer yet" />
   return <img className="thumb" src={`photo://thumb/${id}`} alt={alt} loading="lazy" draggable={false} />
+}
+
+/** Where the photo sits on its slide, inside the frame. */
+export function photoBox(ratio: number, border: number): CSSProperties {
+  const { x, y } = borderShare(ratio, border)
+  const pc = (v: number) => `${v * 100}%`
+  return { left: pc(x), top: pc(y), width: pc(1 - 2 * x), height: pc(1 - 2 * y) }
+}
+
+/** Shows only what lies inside a frame that is already part of the picture. */
+export const withoutFrame = (inner?: Inner): CSSProperties => (inner ? { objectViewBox: `inset(${[inner.y, 1 - inner.x - inner.w, 1 - inner.y - inner.h, inner.x].map((v) => `${Math.max(0, v) * 100}%`).join(' ')})` } as CSSProperties : {})
+
+/** No frame or a frame, how thick, and in which colour. */
+export function FrameChoice({ border, color, set }: { border: number; color: string; set: (v: { border?: number; color?: string }) => void }) {
+  const [now, setNow] = useState(border)
+  const [from, setFrom] = useState(border)
+  const last = useRef(border || USUAL_BORDER)
+  if (from !== border) { setFrom(border); setNow(border) }
+  if (border) last.current = border
+  const done = () => { if (now !== border) set({ border: now }) }
+  const c = color.toLowerCase()
+  return (
+    <div className="frame-choice" role="group" aria-label="Frame">
+      <div className="segments"><button type="button" aria-pressed={!border} onClick={() => set({ border: 0 })}>No frame</button><button type="button" aria-pressed={border > 0} onClick={() => { if (!border) set({ border: last.current }) }}>Frame</button></div>
+      {border > 0 && <label className="thickness"><input type="range" aria-label="Thickness" min={0.5} max={MAX_BORDER} step={0.5} value={now} onChange={(e) => setNow(Number(e.target.value))} onPointerUp={done} onKeyUp={done} onBlur={done} /><output>{now}%</output></label>}
+      <div className="swatches">
+        {['#ffffff', '#000000'].map((x) => <button type="button" key={x} style={{ background: x }} aria-label={x === '#ffffff' ? 'White' : 'Black'} title={x === '#ffffff' ? 'White' : 'Black'} aria-pressed={c === x} onClick={() => set({ color: x })} />)}
+        <label className="swatch-own" title="Another colour"><input type="color" aria-label="Another colour" value={color} onChange={(e) => set({ color: e.target.value })} /></label>
+      </div>
+    </div>
+  )
 }
 
 export const STATUS: Record<string, string> = { draft: 'Draft', approved: 'Approved', reserve: 'Ready remix', publishing: 'Posting', posted: 'Posted', failed: 'Not posted', unclear: 'Check this' }

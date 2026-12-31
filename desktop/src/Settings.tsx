@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { framedRatio } from '../shared/frames'
 import { updateLabel } from '../shared/release'
 import { MAX_HASHTAGS } from '../shared/rules'
 import { DAYS } from '../shared/schedule'
@@ -7,7 +8,7 @@ import type { Settings as All, Theme } from '../shared/types'
 import type { Shared } from './App'
 import { askClaude, attempt, call, lookForUpdate, say } from './api'
 import { Folders } from './Folders'
-import { Dialog, Icon } from './ui'
+import { Dialog, FrameChoice, Icon, photoBox } from './ui'
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const DAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -60,8 +61,11 @@ export function Settings({ state, here, go, guide }: Shared) {
           <Text label="Threads style" long value={s.captions.threadsStyle} set={(threadsStyle) => void save({ captions: { ...s.captions, threadsStyle } })} />
         </Section>
 
-        <Section title="Look of posts">
-          <label className="row"><span>Usual border colour</span><input type="color" value={s.padColor} onChange={(e) => void save({ padColor: e.target.value })} /></label>
+        <Section title="Look of posts" about="The frame goes on when a post is prepared, so export your photos without one. You can choose differently in any post.">
+          <div className="row"><span><b>Frame around each photo</b></span><FrameChoice border={s.border} color={s.padColor} set={({ color, border }) => void save({ ...(color ? { padColor: color } : {}), ...(border === undefined ? {} : { border }) })} /></div>
+          <div className="looks" aria-hidden="true">{[3 / 2, 4 / 5].map((r) => { const ratio = framedRatio(r, s.border); return <div key={r} style={{ aspectRatio: String(ratio), background: s.padColor }}><span style={photoBox(ratio, s.border)} /></div> })}</div>
+          <Switch label="Leave out a white or black frame that is already in a photo" on={s.trim ?? s.border > 0} set={(trim) => void save({ trim })} />
+          <p className="quiet">This also counts for remixes, so older photos you framed yourself get a frame that fits their new post. Your files and the copies kept here stay as they are.</p>
           {s.hashtagSets.length === 0 ? <p className="quiet">Saved hashtags appear here. Save them from any post.</p> : s.hashtagSets.map((h) => <div className="row" key={h.name}><span><b>{h.name}</b><small>{h.tags.join(' ')}</small></span><button aria-label={`Delete ${h.name}`} onClick={() => void save({ hashtagSets: s.hashtagSets.filter((x) => x.name !== h.name) }).then(() => say(`“${h.name}” deleted.`, { undo: () => void save({ hashtagSets: s.hashtagSets }) }))}>Delete</button></div>)}
         </Section>
 

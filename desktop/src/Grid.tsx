@@ -1,11 +1,28 @@
 import { useMemo, useState } from 'react'
+import { bareSize, innerOf, lookOf } from '../shared/frames'
+import { postRatio } from '../shared/rules'
 import { dayOf, isUpcoming, plannedFillers, sayDay } from '../shared/schedule'
 import type { Post } from '../shared/types'
 import type { Shared } from './App'
 import { attempt, call } from './api'
-import { Empty, Icon, label, Thumb } from './ui'
+import { Empty, Icon, label, photoBox, Thumb, withoutFrame } from './ui'
 
 interface Tile { key: string; photo?: string; many: boolean; at: string; post?: Post; note: string; kind: 'next' | 'draft' | 'auto' | 'old' }
+
+/** The cover as the profile shows it: with its frame, cut to the profile's 3:4. */
+function Slide({ tile: { photo, post }, state, here }: { tile: Tile } & Pick<Shared, 'state' | 'here'>) {
+  const cover = state.photos.find((p) => p.id === photo)
+  const { border, color, trim } = post ? lookOf(post, state.settings) : { border: 0, color: '', trim: false }
+  if (!post || !cover || !here.has(cover.id) || (!border && !trim)) return <Thumb id={photo} here={here} />
+  const photos = post.photoIds.flatMap((id) => { const p = state.photos.find((x) => x.id === id); return p ? [bareSize(p, trim)] : [] })
+  const ratio = postRatio(post.frame, photos, border)
+  const focus = post.frame?.focus[cover.id] ?? { x: 0.5, y: 0.5 }
+  return (
+    <span className="thumb slide" style={{ aspectRatio: String(ratio), background: color }}>
+      <img src={`photo://thumb/${cover.id}`} alt="" loading="lazy" draggable={false} style={{ ...photoBox(ratio, border), ...withoutFrame(innerOf(cover, trim)), objectFit: post.frame?.fill ? 'cover' : 'contain', objectPosition: `${focus.x * 100}% ${focus.y * 100}%` }} />
+    </span>
+  )
+}
 
 export function Grid({ state, now, here, open }: Shared) {
   const [drafts, setDrafts] = useState(true)
@@ -53,7 +70,7 @@ export function Grid({ state, now, here, open }: Shared) {
                   onDragOver={(e) => { if (moves && e.dataTransfer.types.includes('text/post')) { e.preventDefault(); setOver(t.key) } }}
                   onDragLeave={() => setOver(null)}
                   onDrop={(e) => { setOver(null); const a = e.dataTransfer.getData('text/post'); if (a && t.post && a !== t.post.id) void attempt(call('swapDates', { a, b: t.post.id }), 'Days swapped.') }}>
-                  <Thumb id={t.photo} here={here} />
+                  <Slide tile={t} state={state} here={here} />
                   {t.many && <span className="many"><Icon name="stack" size={15} /></span>}
                   {t.note && <span className="tag">{t.kind === 'draft' ? `${t.note} · draft` : t.note}</span>}
                 </button>

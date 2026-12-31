@@ -228,6 +228,59 @@ test('older Instagram posts become the library, and nightly tags make remixes', 
   await expect.poll(async () => (await world()).blobs.filter((b) => b.startsWith('organizer/posts/')).length, { timeout: 30_000 }).toBeGreaterThan(6)
 })
 
+test('Postcard adds the frame, and leaves out one that is already in a photo', async () => {
+  const state = () => page.evaluate(() => (window as any).organizer.call('state'))
+  // A wide photo the owner exported on a tall white canvas.
+  const other = temp('other')
+  drawPhotos(other, 2, 40)
+  execFileSync('python3', ['-c', 'import sys;from PIL import Image;im=Image.open(sys.argv[1]).convert("RGB").resize((1200,800));c=Image.new("RGB",(1440,1800),"white");c.paste(im,(120,500));c.save(sys.argv[2],quality=90)', path.join(other, 'photo-2.jpg'), path.join(inbox, 'framed.jpg')])
+  const before = (await state()).posts.find((p: any) => p.status === 'reserve')
+  await nav('Settings')
+  const group = page.getByRole('group', { name: 'Frame' })
+  await expect(group.getByRole('button', { name: 'No frame' })).toHaveAttribute('aria-pressed', 'true')
+  await group.getByRole('button', { name: 'Frame', exact: true }).click()
+  await expect(page.getByLabel('already in a photo')).toBeChecked()
+  await group.getByLabel('Thickness').focus()
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await group.getByRole('button', { name: 'Black' }).click()
+  await expect(group.locator('output')).toHaveText('6%')
+  await expect.poll(async () => { const { settings: s } = await state(); return [s.border, s.padColor] }).toEqual([6, '#000000'])
+  if (process.env.SHOT) { await group.scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT.replace('.png', '-frame-settings.png') }) }
+  await expect.poll(async () => (await state()).photos.filter((p: any) => p.inner === undefined).length, { timeout: 30_000 }).toBe(0)
+
+  await nav('Inbox')
+  await page.getByRole('button', { name: 'framed.jpg' }).click({ timeout: 20_000 })
+  await page.keyboard.press('Control+Enter')
+  await page.getByLabel('Caption', { exact: false }).first().fill('Framed by Postcard')
+  await expect(page.locator('.frame img')).toHaveAttribute('style', /object-view-box: inset\(2[78]/)
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-frame-post.png') })
+  await page.getByRole('button', { name: /^Approve/ }).click()
+  const post = async (id: string) => (await state()).posts.find((p: any) => p.id === id)
+  const id = (await state()).posts.find((p: any) => p.caption === 'Framed by Postcard').id
+  await expect.poll(async () => (await post(id)).images.length, { timeout: 20_000 }).toBe(1)
+  // The size, how thick the black is on each side, and the lightest pixel next to it, where the old frame was.
+  const measure = async (url: string) => JSON.parse(execFileSync('python3', ['-c', `import sys,io,json;from PIL import Image
+im=Image.open(io.BytesIO(sys.stdin.buffer.read())).convert("L");w,h=im.size
+def run(at):
+    n=0
+    while at(n)<12:n+=1
+    return n
+print(json.dumps([w,h,run(lambda i:im.getpixel((i,h//2))),run(lambda i:im.getpixel((w-1-i,h//2))),run(lambda i:im.getpixel((w//2,i))),run(lambda i:im.getpixel((w//2,h-1-i)))]))`], { input: Buffer.from(await (await fetch(url)).arrayBuffer()) }).toString())
+  const [w, h, ...sides] = await measure((await post(id)).images[0])
+  expect(w / h).toBeCloseTo(1.5 * 0.88 + 0.12, 1)
+  for (const s of sides) expect(Math.abs(s - h * 0.06)).toBeLessThan(6)
+  // The remix that was waiting is made again with the new frame.
+  await expect.poll(async () => { const p = await post(before.id); return !!p?.images.length && p.images[0] !== before.images[0] && p.look.border }, { timeout: 40_000 }).toBe(6)
+  await nav('Grid')
+  await expect(page.locator('.cell .slide').first()).toBeVisible()
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-frame-grid.png') })
+  // One post can differ, and turning the frame off brings everything back.
+  await nav('Settings')
+  await group.getByRole('button', { name: 'White' }).click()
+  await group.getByRole('button', { name: 'No frame' }).click()
+  await expect(page.getByLabel('already in a photo')).not.toBeChecked()
+})
+
 test('results show what did best', async () => {
   await nav('Results')
   await expect(page.locator('.figures')).toContainText('typical likes')

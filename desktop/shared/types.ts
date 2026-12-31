@@ -6,8 +6,11 @@ export type TextField = 'caption' | 'hashtags' | 'threadsText'
 export interface Doc { id: string; updatedAt: string; deleted?: boolean }
 
 export type Shape = 'auto' | '4:5' | '1:1' | '3:2'
-/** How the photos sit in their slides. `focus` says which part stays when a photo fills the frame. */
-export interface Frame { shape: Shape; fill: boolean; color?: string; focus: Record<string, { x: number; y: number }> }
+/** How the photos sit in their slides. `border` is the frame's thickness in percent; without it the
+ *  one from Settings counts. `focus` says which part stays when a photo fills the frame. */
+export interface Frame { shape: Shape; fill: boolean; color?: string; border?: number; focus: Record<string, { x: number; y: number }> }
+/** A part of a picture, as shares of its width and height. */
+export interface Inner { x: number; y: number; w: number; h: number }
 
 export interface Post extends Doc {
   origin: 'new' | 'remix' | 'repost'
@@ -27,6 +30,8 @@ export interface Post extends Doc {
   scheduledAt: string | null
   /** Addresses of the prepared slides, once uploaded. */
   images: string[]
+  /** The frame the slides were made with, so a post keeps its look after it went out. */
+  look?: { border: number; color: string; trim: boolean }
   createdAt: string
   suggested?: boolean
   error?: string | null
@@ -58,6 +63,8 @@ export interface Photo extends Doc {
   /** Address of the online copy, so the other computer can fetch it. */
   url: string | null
   dismissed?: boolean
+  /** What lies inside a white or black frame that is part of the picture. Null: it has none. */
+  inner?: Inner | null
 }
 
 export interface Settings extends Doc {
@@ -69,6 +76,10 @@ export interface Settings extends Doc {
   threads: { enabled: boolean; topicTag: string }
   captions: { language: string; style: string; hashtags: number; threadsStyle: string }
   padColor: string
+  /** Thickness of the frame around every photo, in percent. 0 is no frame. */
+  border: number
+  /** Whether a frame that is already in a picture is left out. Unset: only when the app adds its own. */
+  trim?: boolean
   hashtagSets: { name: string; tags: string[] }[]
 }
 

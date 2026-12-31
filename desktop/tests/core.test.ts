@@ -4,6 +4,7 @@ import { NIGHT, alerts, CLOUD_CODE, countNights, type Facts, nightComesFirst, ni
 import { claudeLink, PROMPT, TASK_PROMPT, applyAnswer, buildTodo, parseAnswer } from '../shared/captions'
 import { isNewer, offer } from '../shared/release'
 import { median, overview } from '../shared/results'
+import * as F from '../shared/frames'
 import * as R from '../shared/rules'
 import * as S from '../shared/schedule'
 import { aiPrompt, steps } from '../shared/setup'
@@ -284,5 +285,55 @@ describe('setup', () => {
   it('knows the same number as the online half', () => {
     const server = readFileSync(new URL('../../cloud/organizer/server.py', import.meta.url), 'utf8')
     expect(Number(/^CODE = (\d+)/m.exec(server)![1])).toBe(CLOUD_CODE)
+  })
+})
+
+describe('frames', () => {
+  /** A picture with noise in it, and a plain frame of t, r, b, l around it. */
+  const picture = (w: number, h: number, [t, r, b, l]: number[], frame: number, inside = (x: number, y: number) => 60 + ((x * 7 + y * 13) % 120)) => {
+    const d = new Uint8ClampedArray(w * h * 4)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.fill(x < l || x >= w - r || y < t || y >= h - b ? frame : inside(x, y), (y * w + x) * 4, (y * w + x) * 4 + 3)
+    return d
+  }
+  it('finds a frame that is part of the picture', () => {
+    const near = (got: any, x: number, y: number, w: number, h: number) => { for (const [k, v] of Object.entries({ x, y, w, h })) expect(Math.abs(got[k] - v)).toBeLessThan(0.02) }
+    near(F.findFrame(picture(400, 500, [100, 20, 100, 20], 255), 400, 500), 0.05, 0.2, 0.9, 0.6)
+    near(F.findFrame(picture(400, 500, [110, 0, 110, 0], 0), 400, 500), 0, 0.22, 1, 0.56)
+    near(F.findFrame(picture(400, 500, [20, 20, 90, 20], 252), 400, 500), 0.05, 0.04, 0.9, 0.78)
+  })
+  it('leaves photos without a frame alone', () => {
+    expect(F.findFrame(picture(400, 500, [0, 0, 0, 0], 255), 400, 500)).toBeNull()
+    expect(F.findFrame(picture(400, 500, [200, 0, 0, 0], 0), 400, 500)).toBeNull() // a black sky
+    expect(F.findFrame(picture(400, 500, [160, 0, 60, 0], 0, (x, y) => (x > 150 && x < 200 && y > 170 ? 200 : 5)), 400, 500)).toBeNull() // a lamp in the night
+    expect(F.findFrame(picture(400, 500, [500, 0, 0, 0], 255), 400, 500)).toBeNull()
+    expect(F.findFrame(picture(400, 500, [40, 40, 40, 40], 128), 400, 500)).toBeNull() // grey is not a frame
+  })
+  it('draws an even frame that fits the shape of the photo', () => {
+    for (const [w, h] of [[3000, 2000], [2000, 2500], [2000, 2000], [900, 600]]) for (const border of [1, 4, 10, 20]) {
+      const s = F.placeSlide(w, h, F.framedRatio(w / h, border), border, false)
+      expect(Math.abs(s.dx - s.dy)).toBeLessThanOrEqual(border === 4 ? 2 : 3)
+      expect(Math.abs(s.dx - (Math.min(s.cw, s.ch) * border) / 100)).toBeLessThanOrEqual(3)
+      expect(s.dw).toBeLessThanOrEqual(w + 2)
+    }
+    for (let i = 0; i < 3000; i++) {
+      const [w, h, ratio, border] = [200 + Math.floor(Math.random() * 6000), 200 + Math.floor(Math.random() * 6000), 0.8 + Math.random() * 1.11, Math.floor(Math.random() * 41) / 2]
+      const s = F.placeSlide(w, h, ratio, border, i % 2 === 0, { x: Math.random(), y: Math.random() })
+      expect(s.cw / s.ch).toBeGreaterThanOrEqual(0.8)
+      expect(s.cw / s.ch).toBeLessThanOrEqual(1.91)
+      expect(s.cw).toBeLessThanOrEqual(1440)
+      expect(Math.min(s.dx, s.dy)).toBeGreaterThanOrEqual(0)
+      expect(Math.max(s.dx + s.dw - s.cw, s.dy + s.dh - s.ch)).toBeLessThanOrEqual(0)
+      expect(s.sx + s.sw).toBeLessThanOrEqual(w + 0.01)
+      expect(s.sy + s.sh).toBeLessThanOrEqual(h + 0.01)
+      expect(Math.abs(s.dw / s.dh / (s.sw / s.sh) - 1)).toBeLessThan(0.03)
+    }
+  })
+  it('a post follows Settings until it has its own frame, and keeps its look once posted', () => {
+    const settings = { ...R.DEFAULT_SETTINGS, border: 5 }
+    expect(F.lookOf({ status: 'draft' }, settings)).toEqual({ border: 5, color: '#ffffff', trim: true })
+    expect(F.lookOf({ status: 'draft' }, R.DEFAULT_SETTINGS)).toEqual({ border: 0, color: '#ffffff', trim: false })
+    expect(F.lookOf({ status: 'approved', frame: { ...R.NO_FRAME, border: 0, color: '#000000' } }, settings)).toEqual({ border: 0, color: '#000000', trim: true })
+    expect(F.lookOf({ status: 'posted' }, settings)).toMatchObject({ border: 0, trim: false })
+    expect(R.cleanFrame({ ...R.NO_FRAME, border: 90 }, []).border).toBe(20)
   })
 })

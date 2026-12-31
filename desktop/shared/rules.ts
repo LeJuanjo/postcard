@@ -1,4 +1,5 @@
 import type { Frame, Photo, Post, Settings, Shape } from './types'
+import { cleanBorder, framedRatio } from './frames'
 import { addDays, daysBetween } from './schedule'
 
 export const MAX_SLIDES = 10
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
     threadsStyle: 'One or two conversational sentences that invite a reply, e.g. a question about the place or the light. No hashtags, no emoji spam.',
   },
   padColor: '#ffffff',
+  border: 0,
   hashtagSets: [],
 }
 
@@ -48,8 +50,8 @@ export function frameRatio(photos: { w: number; h: number }[]): number {
 export const SHAPES: Record<Exclude<Shape, 'auto'>, number> = { '4:5': 4 / 5, '1:1': 1, '3:2': 3 / 2 }
 export const NO_FRAME: Frame = { shape: 'auto', fill: false, focus: {} }
 
-export function postRatio(frame: Frame | undefined, photos: { w: number; h: number }[]): number {
-  return !frame || frame.shape === 'auto' ? frameRatio(photos) : SHAPES[frame.shape]
+export function postRatio(frame: Frame | undefined, photos: { w: number; h: number }[], border = 0): number {
+  return !frame || frame.shape === 'auto' ? framedRatio(frameRatio(photos), border) : SHAPES[frame.shape]
 }
 
 /** Keep only what a frame may hold, whatever was sent. */
@@ -58,6 +60,7 @@ export function cleanFrame(frame: Frame, photoIds: string[]): Frame {
   return {
     shape: frame.shape in SHAPES ? frame.shape : 'auto', fill: !!frame.fill,
     ...(/^#[0-9a-f]{6}$/i.test(frame.color ?? '') ? { color: frame.color } : {}),
+    ...(typeof frame.border === 'number' ? { border: cleanBorder(frame.border) } : {}),
     focus: Object.fromEntries(photoIds.filter((id) => frame.focus?.[id]).map((id) => [id, { x: part(frame.focus[id].x), y: part(frame.focus[id].y) }])),
   }
 }
