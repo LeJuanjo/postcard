@@ -90,6 +90,7 @@ else {
   })
 
   void app.whenReady().then(() => {
+    app.setAboutPanelOptions({ applicationVersion: shownVersion, version: '' })
     app.setAppUserModelId('photography.lejuanjo.organizer')
     session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false))
     const dir = app.getPath('userData')

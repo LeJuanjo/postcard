@@ -72,6 +72,7 @@ jobs:
         with: { path: installers, merge-multiple: true }
       - run: |
           version=$(node -p "require('./desktop/package.json').version")
+          name=$(node -p "require('./desktop/package.json').shownVersion")
           if gh api "repos/$GH_REPO/releases/tags/v$version" --silent 2>/dev/null; then echo "Version $version is already out."; exit 0; fi
           { head -n 1 desktop/NEWS.txt; printf '%s\n' "" "**Mac with an Apple chip (M1 or later):** the file ending in mac-arm64.dmg" "" "**Older Mac with Intel:** mac-x64.dmg" "" "**Windows:** windows.exe" "" "Already have Postcard 1.4 or later? Open Settings > Updates in the app instead."; } > notes.md
-          gh release create "v$version" installers/* --latest --title "Postcard $version" --target "$GITHUB_SHA" --notes-file notes.md
+          gh release create "v$version" installers/* --latest --title "Postcard $name" --target "$GITHUB_SHA" --notes-file notes.md

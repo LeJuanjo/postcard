@@ -101,7 +101,7 @@ function Updates({ state: { version, update: u, updateChecked } }: { state: Shar
   const busy = u?.phase === 'downloading' || u?.phase === 'installing'
   return (
     <Section title="Updates" about="Updating keeps your photos, posts and settings, and opens the app again by itself.">
-      <div className="row"><span><b>{u ? `Version ${u.version} is ready` : `Version ${version}`}</b><small>{u ? `You have ${version}. ${u.notes}` : updateChecked ? 'The newest' : ''}</small></span>
+      <div className="row"><span><b>{u ? `Version ${u.name} is ready` : `Version ${version}`}</b><small>{u ? `You have ${version}. ${u.notes}` : updateChecked ? 'The newest' : ''}</small></span>
         {u ? <button className="primary" disabled={busy} onClick={() => void attempt(call('getUpdate'))}>{updateLabel(u)}</button>
           : <button disabled={looking} onClick={() => { setLooking(true); void lookForUpdate().finally(() => setLooking(false)) }}>{looking ? 'Looking' : 'Check for updates'}</button>}</div>
       {u?.phase === 'downloading' && <progress max={1} value={u.done} aria-label="Download progress" />}
