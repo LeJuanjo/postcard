@@ -142,7 +142,7 @@ export interface Alert {
 }
 
 /** A newer version of this app, and how far its installation is. `done` goes from 0 to 1. */
-export interface Update { version: string; name: string; notes: string; phase: 'available' | 'downloading' | 'installing' | 'failed'; done: number; error?: string }
+export interface Update { version: string; notes: string; phase: 'available' | 'downloading' | 'installing' | 'failed'; done: number; error?: string }
 
 export interface AppState {
   alerts: Alert[]

@@ -6,7 +6,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { alerts, countNights } from '../shared/alerts'
 import { applyAnswer, buildTodo, claudeLink, INSTRUCTIONS, parseAnswer, PROMPT, TASK_PROMPT, type Answer, undescribed } from '../shared/captions'
-import { shownVersion } from '../package.json'
 import { bareSize, cleanBorder, innerOf, lookOf } from '../shared/frames'
 import { altsOf, cleanFrame, closest, cleanHashtags, MAX_SLIDES, postRatio, pickRemix, postTitle, problems, remixText, REPOST_TAG, waitsForText, whyNotReusable } from '../shared/rules'
 import { aiPrompt, LINKS, steps } from '../shared/setup'
@@ -87,7 +86,7 @@ export class Organizer {
   state(): AppState {
     const { store, inbox } = this
     return {
-      version: shownVersion, platform: process.platform, ready: this.ready,
+      version: app.getVersion(), platform: process.platform, ready: this.ready,
       posts: store.posts, photos: store.photos, settings: store.settings, skips: store.skips,
       inbox: inbox.photos, inboxFolders: inbox.folders, inboxUnsupported: inbox.unsupported, inboxBusy: inbox.busy,
       suggestedFolders: store.config.inboxFolders.length ? [] : knownFolders(),

@@ -1,4 +1,3 @@
-import { shownVersion } from '../package.json'
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, Tray } from 'electron'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
@@ -91,7 +90,6 @@ else {
   })
 
   void app.whenReady().then(() => {
-    app.setAboutPanelOptions({ applicationVersion: shownVersion, version: '' })
     app.setAppUserModelId('photography.lejuanjo.organizer')
     session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false))
     const dir = app.getPath('userData')

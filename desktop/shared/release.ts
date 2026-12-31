@@ -10,8 +10,7 @@ export function isNewer(a: string, b: string): boolean {
   return false
 }
 
-/** `version` only ever goes up, so apps can update; `name` is the number people see. */
-export interface Offer { version: string; name: string; notes: string; file: string; url: string; size: number; sha256: string }
+export interface Offer { version: string; notes: string; file: string; url: string; size: number; sha256: string }
 
 export const installerName = (version: string, platform: string, arch: string): string => (platform === 'win32' ? `Postcard-${version}-windows.exe` : `Postcard-${version}-mac-${arch}.dmg`)
 
@@ -25,8 +24,7 @@ export function offer(release: any, version: string, platform: string, arch: str
   if (!sha256 || !asset.size) return null
   // The first line says what is new; the rest is about installing by hand.
   const notes = String(release.body ?? '').trim().split(/\r?\n/)[0].slice(0, 300)
-  const name = /^Postcard (\d{1,4}(?:\.\d{1,4}){1,2})$/.exec(release.name ?? '')?.[1] ?? found
-  return { version: found, name, notes, file, url: asset.browser_download_url, size: asset.size, sha256 }
+  return { version: found, notes, file, url: asset.browser_download_url, size: asset.size, sha256 }
 }
 
 /** The button that brings the app up to date. */

@@ -189,7 +189,7 @@ describe('warnings', () => {
   })
   it('tells about a new version', () => {
     expect([isNewer('1.10.0', '1.9.3'), isNewer('1.2.0', '1.2.0'), isNewer('1.1.9', '1.2.0')]).toEqual([true, false, false])
-    const update = { version: '1.4.0', name: '1.4.0', notes: '', phase: 'available' as const, done: 0 }
+    const update = { version: '1.4.0', notes: '', phase: 'available' as const, done: 0 }
     expect(ids({ update })).toEqual(['update-1.4.0'])
     expect(alerts(facts({ update: { ...update, phase: 'downloading', done: 0.429 } }))[0]).toMatchObject({ label: 'Downloading 42%', canHide: false })
   })
@@ -198,8 +198,6 @@ describe('warnings', () => {
     const names = ['mac-arm64.dmg', 'mac-x64.dmg', 'windows.exe']
     const release = { tag_name: 'v1.10.0', body: 'Faster.\n\nMore', assets: names.map((n) => ({ name: `Postcard-1.10.0-${n}`, size: 9, digest, browser_download_url: n })) }
     expect(offer(release, '1.9.0', 'darwin', 'arm64')).toMatchObject({ version: '1.10.0', url: 'mac-arm64.dmg', notes: 'Faster.', sha256: 'a'.repeat(64) })
-    expect(offer({ ...release, name: 'Postcard 1.1' }, '1.9.0', 'darwin', 'arm64')).toMatchObject({ version: '1.10.0', name: '1.1' })
-    expect(offer({ ...release, name: 'Something else' }, '1.9.0', 'darwin', 'arm64')!.name).toBe('1.10.0')
     expect(offer(release, '1.9.0', 'darwin', 'x64')?.url).toBe('mac-x64.dmg')
     expect(offer(release, '1.9.0', 'win32', 'x64')?.url).toBe('windows.exe')
     for (const r of [null, {}, { ...release, draft: true }, { ...release, prerelease: true }, { ...release, assets: [] }, { ...release, tag_name: 'v1.9.0' }, { ...release, assets: release.assets.map((a) => ({ ...a, digest: null })) }])

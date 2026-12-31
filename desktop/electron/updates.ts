@@ -38,7 +38,7 @@ export class Updates {
     if (!expected) return
     this.remember(null)
     if (expected === app.getVersion()) { fs.rmSync(this.dir, { recursive: true, force: true }); return }
-    this.state = { version: expected, name: expected, notes: '', phase: 'failed', done: 0, error: 'The new version could not be put in place. Try again, or download it yourself and install it over this one.' }
+    this.state = { version: expected, notes: '', phase: 'failed', done: 0, error: 'The new version could not be put in place. Try again, or download it yourself and install it over this one.' }
   }
 
   /** Quiet: no connection now simply means asking again later. */
@@ -47,7 +47,7 @@ export class Updates {
   }
 
   async check(): Promise<string | null> {
-    if (this.busy) return this.state!.name
+    if (this.busy) return this.state!.version
     this.asked = Date.now()
     let release: any
     try {
@@ -55,13 +55,13 @@ export class Updates {
       if (response.status !== 404 && !response.ok) throw new Error()
       release = response.ok ? await response.json() : null
     } catch { throw new Error('GitHub did not answer, so the newest version is not known. Try again later.') }
-    if (this.busy) return this.state!.name
+    if (this.busy) return this.state!.version
     this.checkedAt = new Date().toISOString()
     this.found = offer(release, app.getVersion(), process.platform, process.arch)
     if (!this.found) this.state = null
-    else if (this.state?.version !== this.found.version || this.state.phase !== 'failed') this.state = { version: this.found.version, name: this.found.name, notes: this.found.notes, phase: 'available', done: 0 }
+    else if (this.state?.version !== this.found.version || this.state.phase !== 'failed') this.state = { version: this.found.version, notes: this.found.notes, phase: 'available', done: 0 }
     this.changed()
-    return this.found?.name ?? null
+    return this.found?.version ?? null
   }
 
   private get busy(): boolean { return this.state?.phase === 'downloading' || this.state?.phase === 'installing' }
@@ -71,7 +71,7 @@ export class Updates {
     if (!this.found) await this.check()
     const next = this.found
     if (!next) return
-    const set = (fields: Partial<Update>) => { this.state = { version: next.version, name: next.name, notes: next.notes, phase: 'downloading', done: 0, ...fields }; this.changed() }
+    const set = (fields: Partial<Update>) => { this.state = { version: next.version, notes: next.notes, phase: 'downloading', done: 0, ...fields }; this.changed() }
     set({})
     try {
       const file = await this.fetch(next, (done) => set({ done }))

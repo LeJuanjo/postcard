@@ -90,7 +90,7 @@ export function alerts(f: Facts): Alert[] {
       ? { title: `No captions for ${f.wait!.missed} nights.`, text: 'Check that the Claude app is open in the evening and that its nightly task is still switched on.' }
       : { title: 'Automatic captions have not started yet.', text: 'Photos are waiting for them. Set up the nightly task in the Claude app once on this computer.' }) })
   if (f.update)
-    out.push({ id: `update-${f.update.version}`, canHide: f.update.phase === 'available' || f.update.phase === 'failed', title: f.update.phase === 'failed' ? `Version ${f.update.name} is not installed yet.` : `Version ${f.update.name} is ready.`,
+    out.push({ id: `update-${f.update.version}`, canHide: f.update.phase === 'available' || f.update.phase === 'failed', title: f.update.phase === 'failed' ? `Version ${f.update.version} is not installed yet.` : `Version ${f.update.version} is ready.`,
       text: f.update.error || f.update.notes || 'Your photos, posts and settings stay.', action: 'update', label: updateLabel(f.update) })
   return out
 }
